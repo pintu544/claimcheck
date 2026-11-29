@@ -115,10 +115,15 @@ function activeFrontAgent(spans, tool) {
   return parent?.isTopFrontMan && parent.network === "claimcheck" ? parent : null;
 }
 
+const fallbackClaimIds = new Map();
+
 function checkerUsage() {
   // Read the runtime's existing usage metadata only from this front agent's turn.
   const spans = globalThis.__nsweb?.trace?.spans;
   const front = activeFrontAgent(spans, "website_get_checker_usage");
+  for (const id of fallbackClaimIds.keys()) {
+    if (!spans?.has(id)) fallbackClaimIds.delete(id);
+  }
   if (!front) {
     return refusal("Measured checker usage is unavailable outside the active ClaimCheck turn.");
   }
@@ -151,7 +156,11 @@ function checkerUsage() {
     assessments[checker] = { model, tokens };
   }
   // A check started from chat with an empty form still needs a briefing ID.
-  const claim_id = App.page.getState().claim?.claim_id ?? crypto.randomUUID();
+  let claim_id = App.page.getState().claim?.claim_id;
+  if (claim_id == null) {
+    if (!fallbackClaimIds.has(front.id)) fallbackClaimIds.set(front.id, crypto.randomUUID());
+    claim_id = fallbackClaimIds.get(front.id);
+  }
   return { ok: true, assessments, claim_id, generated_at: new Date().toISOString() };
 }
 

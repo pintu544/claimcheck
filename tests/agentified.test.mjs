@@ -301,6 +301,47 @@ function asFrontAction(trace, name) {
   };
 }
 
+test("checker usage reuses the no-claim fallback ID within a front turn and refreshes it for a new turn", (t) => {
+  const trace = new TraceBus();
+  t.mock.property(globalThis, "__nsweb", { trace });
+  App.page.clear();
+  assert.equal(App.page.getState().claim, null);
+  const { execute } = registerDefinitions().get("get_checker_usage");
+
+  function startFrontTurn() {
+    const parent = trace.start("agent", { isTopFrontMan: true, network: NETWORK_NAME });
+    for (const checker of ["a", "b", "c"]) {
+      const delegation = trace.start("tool", { parent, tool: `checker_${checker}` });
+      const agent = trace.start("agent", { parent: delegation, agent: `checker_${checker}` });
+      const call = trace.start("model_call", { parent: agent, model: "fixture-model" });
+      trace.end(call, { usage: { input_tokens: 1, output_tokens: 1 } });
+      trace.end(agent);
+      trace.end(delegation);
+    }
+    return parent;
+  }
+
+  function readUsage(parent) {
+    const tool = trace.start("tool", { parent, tool: "website_get_checker_usage" });
+    try {
+      const usage = execute({});
+      assert.equal(usage.ok, true);
+      assert.match(usage.claim_id, uuidPattern);
+      return usage.claim_id;
+    } finally {
+      trace.end(tool);
+    }
+  }
+
+  const firstTurn = startFrontTurn();
+  const firstId = readUsage(firstTurn);
+  assert.equal(readUsage(firstTurn), firstId);
+  trace.end(firstTurn);
+  const secondTurn = startFrontTurn();
+  assert.notEqual(readUsage(secondTurn), firstId);
+  trace.end(secondTurn);
+});
+
 test("evidence actions use the gateway wire format and browser source retrieval", async (t) => {
   const requests = [];
   const handle = async (request, response) => {
