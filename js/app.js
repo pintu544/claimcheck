@@ -1,15 +1,10 @@
+import { SOURCE_MAX_LENGTH, parseSourceUrl } from "./source-url.js";
+
+export { SOURCE_MAX_LENGTH, parseSourceUrl };
 export const CLAIM_MAX_LENGTH = 4000;
-export const SOURCE_MAX_LENGTH = 2000;
 
 const element = (id) => document.getElementById(id);
 const localDate = new Intl.DateTimeFormat("en-US", { dateStyle: "full" });
-
-export function parseSourceUrl(value) {
-  if (typeof value !== "string" || value.length > SOURCE_MAX_LENGTH) return null;
-  const parsed = URL.parse(value.trim());
-  return parsed && ["http:", "https:"].includes(parsed.protocol)
-    && !parsed.username && !parsed.password ? parsed : null;
-}
 
 const nonempty = (value) => typeof value === "string" && !!value.trim();
 const count = (value) => Number.isSafeInteger(value) && value >= 0;

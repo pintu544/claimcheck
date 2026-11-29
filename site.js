@@ -12,7 +12,7 @@ export class AssistantMount {
   /**
    * The first chat message once the visitor has a key: what the assistant can do here.
    */
-  static GREETING = "I can read this tab’s claim, run three evidence checks using the configured models, and show a cited briefing. Accounts, check history, and peer verification are unavailable.";
+  static GREETING = "I can read this tab’s claim, run three evidence checks using the configured models, and show a cited briefing. Accounts, check history, and requests to contact other verification networks are unavailable.";
 
   /**
    * The confirmation dialog's words for each irreversible action. Name each button after

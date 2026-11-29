@@ -10,6 +10,7 @@ import { ActionRegistry } from "../runtime/actions.js";
 import { AgentNetwork, validateNetwork } from "../runtime/kernel.js";
 import { runAgent } from "../runtime/runner.js";
 import { TraceBus } from "../runtime/trace.js";
+import { StubElement } from "./stub_element.mjs";
 import { StubDocument } from "./stub_document.mjs";
 import { ScriptedModel } from "./scripted_model.mjs";
 
@@ -116,6 +117,126 @@ class AgentifiedSiteTest {
     const tools = JSON.stringify(sent.tools).length;
     t.diagnostic(`Each model call sends ${prompt} characters of system prompt and ${tools} of tool definitions.`);
     assert.ok(prompt + tools <= CALL_BUDGET, `Each model call sends ${prompt + tools} characters, more than ${CALL_BUDGET}. Shorten the instructions or the tool descriptions.`);
+  }
+
+  /**
+   * The consent cards the stand-in card shows in the chat when asked, oldest first.
+   */
+  static shownCards = [];
+
+  /**
+   * The function that answers the waiting consent card, set when the card is asked.
+   */
+  static answerCard = null;
+
+  /**
+   * Keep the function that answers the waiting consent card.
+   *
+   * :param resolve: The function that answers the card.
+   */
+  static keepAnswer(resolve) {
+    AgentifiedSiteTest.answerCard = resolve;
+  }
+
+  /**
+   * Stand in for the runtime's consent card: show shownCards in the chat when asked, as
+   * the runtime adds its card, and wait until the test answers through answerCard.
+   *
+   * :param info: What the card would show.
+   * :return: A promise of the visitor's answer.
+   */
+  static pendingCard(info) {
+    document.provide("#ns-msgs .ns-consent", AgentifiedSiteTest.shownCards);
+    return new Promise(AgentifiedSiteTest.keepAnswer);
+  }
+
+  /**
+   * Make a stand-in consent card with a title.
+   *
+   * :param text: The title's text.
+   * :return: The card and its title.
+   */
+  static consentCard(text) {
+    const card = new StubElement("div");
+    const title = new StubElement("div");
+    title.textContent = text;
+    card.provide(".ns-consent-title", [title]);
+    return {
+      card: card,
+      title: title,
+    };
+  }
+
+  /**
+   * Stand in for Element.closest() on a page element outside the chat.
+   *
+   * :param selector: The selector page code asks about.
+   * :return: null, since the element is not inside the chat.
+   */
+  static outsideChat(selector) {
+    return null;
+  }
+
+  /**
+   * While the consent card waits, the newest card gets a name and focus, and the chat
+   * input does not. The answer comes back as it is, and focus then returns to the chat.
+   */
+  static async testConsentFocusesTheCardThenTheChat() {
+    document.activeElement = null;
+    const older = AgentifiedSiteTest.consentCard("Contact Older Partner on your behalf?");
+    const newest = AgentifiedSiteTest.consentCard("Contact Partner Site on your behalf?");
+    // The runtime adds a card only when asked, after the answered cards of earlier calls.
+    document.provide("#ns-msgs .ns-consent", [older.card]);
+    AgentifiedSiteTest.shownCards = [older.card, newest.card];
+    const chatInput = new StubElement("textarea");
+    document.provide("#ns-input", [chatInput]);
+    AssistantMount.defaultConsent = AgentifiedSiteTest.pendingCard;
+    const answer = AssistantMount.consent({
+      kind: "network",
+      peerLabel: "Partner Site",
+      peerOrigin: "partner.example",
+      requestText: "What do you offer?",
+    });
+    assert.equal(newest.card.getAttribute("role"), "group");
+    assert.equal(newest.card.getAttribute("aria-label"), newest.title.textContent);
+    assert.equal(newest.title.tabIndex, -1);
+    assert.equal(newest.title.focused, true, "consent() did not move focus to the card's title while the card waits.");
+    assert.notEqual(older.title.focused, true, "consent() moved focus to an older card.");
+    assert.notEqual(chatInput.focused, true, "consent() put focus in the chat input before the card was answered.");
+    AgentifiedSiteTest.answerCard("decline");
+    assert.equal(await answer, "decline");
+    assert.equal(chatInput.focused, true, "consent() did not put focus back in the chat input.");
+  }
+
+  /**
+   * A visitor typing in the page's own form keeps focus when a consent card appears.
+   * The card still gets its name.
+   */
+  static async testConsentLeavesFocusInThePage() {
+    const newest = AgentifiedSiteTest.consentCard("Contact Partner Site on your behalf?");
+    document.provide("#ns-msgs .ns-consent", []);
+    AgentifiedSiteTest.shownCards = [newest.card];
+    const chatInput = new StubElement("textarea");
+    document.provide("#ns-input", [chatInput]);
+    const field = new StubElement("input");
+    field.closest = AgentifiedSiteTest.outsideChat;
+    document.activeElement = field;
+    try {
+      AssistantMount.defaultConsent = AgentifiedSiteTest.pendingCard;
+      const answer = AssistantMount.consent({
+        kind: "network",
+        peerLabel: "Partner Site",
+        peerOrigin: "partner.example",
+        requestText: "What do you offer?",
+      });
+      assert.equal(newest.card.getAttribute("role"), "group");
+      assert.notEqual(newest.title.focused, true, "consent() took focus from the page's own form.");
+      AgentifiedSiteTest.answerCard("decline");
+      assert.equal(await answer, "decline");
+      assert.notEqual(chatInput.focused, true, "consent() moved focus to the chat from the page's own form.");
+    } finally {
+      document.activeElement = null;
+    }
   }
 
 }
@@ -729,3 +850,6 @@ test("sample query 5 asks for a sourced verdict with an empty form", (t) =>
 
 test("visitor model override combines measured usage under one model", (t) =>
   scriptedCheck(t, fixtures[0], { override: "alibaba/qwen3.8-flash" }));
+
+test("the consent card gets focus, and focus then returns to the chat", AgentifiedSiteTest.testConsentFocusesTheCardThenTheChat);
+test("a visitor typing in the page's form keeps focus when a consent card appears", AgentifiedSiteTest.testConsentLeavesFocusInThePage);

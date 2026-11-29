@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "demo-peer",
+  "front_man": "demo_front",
+  "available": false,
+  "reason": "This is a static bundle; a public MCP facade requires an application host."
+}

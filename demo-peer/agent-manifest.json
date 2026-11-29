@@ -1,0 +1,63 @@
+{
+  "brand": "ClaimCheck Demo Peer",
+  "networks": [
+    {
+      "name": "demo-peer",
+      "front_man": "demo_front",
+      "hocon": "./demo-peer.network.json",
+      "description": "Ask ClaimCheck to verify a claim.",
+      "sample_queries": [
+        "Mars has two moons."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "http://127.0.0.1:8080"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Outbound access is limited to ClaimCheck."
+  },
+  "theme": {
+    "primary": "#145246"
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "demo-peer",
+    "front_man": "demo_front",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "demo-peer",
+        "front_man": "demo_front",
+        "aliases": [
+          "demo-peer",
+          "demo_front"
+        ],
+        "url": "demo-peer"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  }
+}

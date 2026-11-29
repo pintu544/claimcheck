@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "demo-peer",
+      "front_man": "demo_front",
+      "aliases": [
+        "demo-peer",
+        "demo_front"
+      ],
+      "url": "demo-peer"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}
