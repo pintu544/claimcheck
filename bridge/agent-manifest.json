@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "claimcheck"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}

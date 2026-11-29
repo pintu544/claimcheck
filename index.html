@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClaimCheck</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="./site.js"></script>
+</head>
+<body>
+<main>
+  <header class="intro">
+    <h1>ClaimCheck</h1>
+    <p>Compare independent model assessments of a claim, with citations.</p>
+  </header>
+  <div class="workspace">
+    <section class="panel" aria-labelledby="claim-heading">
+      <h2 id="claim-heading">Submit a claim</h2>
+      <form id="claim-form" novalidate>
+        <label for="claim">Claim text or URL</label>
+        <textarea id="claim" rows="5" required maxlength="4000"></textarea>
+        <label for="source-url">Source URL <small>(optional)</small></label>
+        <input id="source-url" type="url" maxlength="2000">
+        <div class="form-buttons">
+          <button type="submit">Check</button>
+          <button type="reset">Clear</button>
+        </div>
+        <p id="claim-status" role="status"></p>
+      </form>
+    </section>
+    <section class="panel" aria-labelledby="briefing-heading">
+      <h2 id="briefing-heading">Briefing</h2>
+      <p id="verdict" role="status">No briefing yet.</p>
+      <p id="summary"></p>
+      <h3>Citations</h3>
+      <div id="citations">No citations yet.</div>
+      <h3>Per-model token accounting</h3>
+      <div id="tokens">No token usage yet.</div>
+    </section>
+  </div>
+  <section class="about" aria-labelledby="about-heading">
+    <h2 id="about-heading">About ClaimCheck</h2>
+    <p id="purpose">ClaimCheck is designed to compare independent model verdicts and show their evidence.</p>
+    <p id="limits">Live checks arrive in Slice 2. This version accepts claims in the current tab. It has no accounts, check history, scheduled checks, or peer verification.</p>
+  </section>
+
+<section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+  <h2 id="assistant-heading">Ask ClaimCheck</h2>
+  <p>Ask about the current claim, or ask the assistant to enter one for you.</p>
+  <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below.</p>
+  <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+  <div id="agent-app">
+    <div data-ns-slot="header"></div>
+    <div class="assistant-panels">
+      <div data-ns-slot="chat"></div>
+      <div data-ns-slot="agents"></div>
+    </div>
+    <div data-ns-slot="settings"></div>
+  </div>
+</section>
+</main>
+</body>
+</html>

@@ -1,0 +1,30 @@
+[
+  {
+    "claim_id": "apollo-11-first-landing",
+    "text": "Apollo 11 made the first crewed Moon landing on July 20, 1969.",
+    "source_url": "https://www.nasa.gov/missions/apollo/apollo-11-mission-overview/",
+    "expected_outcome": "consensus",
+    "notes": "The NASA mission overview and the contemporaneous mission record agree on the first landing and its date."
+  },
+  {
+    "claim_id": "challenger-deep-maximum-depth",
+    "text": "The maximum depth of the Challenger Deep is 10,935 metres.",
+    "source_url": "https://repository.library.noaa.gov/view/noaa/33477",
+    "expected_outcome": "contested",
+    "notes": "The linked pressure-derived estimate is 10,935 metres with uncertainty. Published surveys using other methods report different maxima. Compare the estimates and uncertainties instead of treating one reported depth as exact."
+  },
+  {
+    "claim_id": "nasa-description-mars-moons",
+    "text": "NASA’s Mars Moons overview identifies Phobos and Deimos as the two moons of Mars.",
+    "source_url": "https://science.nasa.gov/mars/moons/",
+    "expected_outcome": "single-source",
+    "notes": "The claim is about the wording of this specific page. The page itself is the primary source. Other references can corroborate the astronomy without independently establishing the wording."
+  },
+  {
+    "claim_id": "beowulf-exact-composition-day",
+    "text": "The exact day on which Beowulf was first composed can be established.",
+    "source_url": null,
+    "expected_outcome": "unverified",
+    "notes": "The surviving manuscript does not establish an exact composition day. No stable source establishes the claim."
+  }
+]

@@ -1,0 +1,79 @@
+{
+  "brand": "ClaimCheck",
+  "networks": [
+    {
+      "name": "claimcheck",
+      "front_man": "claimcheck_front",
+      "hocon": "./claimcheck.network.json",
+      "description": "Read ClaimCheck’s current page state, enter a claim, and see what this version supports.",
+      "tags": [
+        "agentified-website"
+      ],
+      "sample_queries": [
+        "What claim is currently in the form?",
+        "What is today's date and weekday?",
+        "Put this claim in the form: Mars has two moons.",
+        "What can ClaimCheck do today?",
+        "Run a live check and give me a sourced verdict on Mars having two moons."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "claimcheck",
+    "front_man": "claimcheck_front",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#145246"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "claimcheck",
+        "front_man": "claimcheck_front",
+        "aliases": [
+          "claimcheck",
+          "claimcheck_front"
+        ],
+        "url": "claimcheck"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_claimcheck_state",
+      "submit_claim",
+      "otari_search",
+      "otari_fetch"
+    ]
+  }
+}

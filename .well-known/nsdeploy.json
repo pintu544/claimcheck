@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "claimcheck",
+      "front_man": "claimcheck_front",
+      "aliases": [
+        "claimcheck",
+        "claimcheck_front"
+      ],
+      "url": "claimcheck"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}
