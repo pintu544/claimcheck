@@ -17,6 +17,7 @@
     "byok_router": "https://api.otari.ai/api/v1"
   },
   "allowed_peers": [
+    "https://claimcheck-khaki.vercel.app",
     "http://127.0.0.1:8080"
   ],
   "peer_policy": {

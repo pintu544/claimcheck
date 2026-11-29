@@ -27,7 +27,7 @@
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Outbound calls are closed. Peer calls require caller consent. The bridge exposes two read-only evidence actions to the exact origin http://localhost:8081."
+    "note": "Outbound calls are closed. Peer calls require caller consent. The bridge exposes two read-only evidence actions to the exact origins https://claimcheck-demo-peer.vercel.app and http://localhost:8081."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",

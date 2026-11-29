@@ -1,61 +1,56 @@
 # ClaimCheck
 
-ClaimCheck is an open agentic website designed to compare three independent model assessments and present a cited briefing.
+ClaimCheck is an agentic website for checking a claim supplied as text or a URL. Three checker agents independently gather evidence through Otari search and best-effort source retrieval. A cross-examiner compares their findings and produces a cited briefing that identifies consensus, disagreement, or a single-source result. Claims that cannot be grounded are marked **unverified**.
 
-**Slice 2 — three-model evidence checks and cited briefings**
+The checker network defaults to three different models. A visitor’s global model override can make all three checks use the same model. The main page shows measured token use by model. Peer briefings mark token accounting unavailable because the peer bridge cannot access the page’s trace. Every actual check uses live inference and runs on the visitor’s provider account.
 
-From the repository root, with the upstream checkout in the sibling `upstream` directory and Node.js 22 or newer, run:
+## Sites
 
-```sh
-node ../upstream/skills/agentify-website/scripts/serve_site.mjs . --port 8080
-```
+- ClaimCheck is live at <https://claimcheck-khaki.vercel.app> and the demo peer at <https://claimcheck-demo-peer.vercel.app>, both on Vercel (static, HTTPS).
+- Source repository [pintu544/claimcheck](https://github.com/pintu544/claimcheck).
 
-Open http://127.0.0.1:8080/. The form and briefing panel work independently of the assistant. The assistant uses the visitor’s provider credentials from **AI model settings**.
+## Run locally
 
-The bundle targets the Worldwide Agentic Web MVP Profile 0.3, 18 Nov 2026, upstream HEAD `90d561d6`.
-
-## Linked site
-
-The demo peer at `http://localhost:8081/` asks the published ClaimCheck network at
-`http://127.0.0.1:8080/claimcheck` for a read-only cited briefing. From the repo root, run
-these commands in separate terminals:
+Use Node.js 22 or newer and place the upstream `cognizant-ai-labs/agentic-web` checkout at `../upstream`, pinned to `90d561d6`. From the ClaimCheck root, run these commands in separate terminals.
 
 ```sh
 node ../upstream/skills/agentify-website/scripts/serve_site.mjs . --port 8080 --open-as 127.0.0.1
 node ../upstream/skills/agentify-website/scripts/serve_site.mjs demo-peer --port 8081 --open-as localhost
 ```
 
-1. Open `http://127.0.0.1:8080/` and save your key in **AI model settings** first. The
-   evidence search runs in a ClaimCheck-origin frame and uses the profile available
-   to that frame.
-2. Open `http://localhost:8081/` and save the same key in **AI model settings** there.
-   The two hostnames keep the loopback key cookies separate.
-3. Enter a claim, for example “Mars has two moons.” The consent card names ClaimCheck,
-   shows its host and previews the first 140 characters of the request. **Allow**
-   starts the check. **Always allow** skips the card for that host until you reload.
-   **Decline** issues no requests to ClaimCheck for that call.
+Open `http://127.0.0.1:8080/` for ClaimCheck and `http://localhost:8081/` for the demo peer. Keep the two hostnames distinct because the runtime mirrors saved loopback profiles to a host-only cookie that spans ports on the same hostname.
 
-The request contains the claim text and a per-call UUID. The peer assistant is instructed
-to exclude chat history, page state, names, emails, phone numbers, booking codes and
-credentials. Check the preview before approving. The runtime sends the full claim
-request and does not filter its free text. There are no allow-listed private context fields.
+### Bring your own key
 
-ClaimCheck's network runs locally in the demo visitor's browser, on their selected
-router and key. Its only shared site actions are `otari_search` and `otari_fetch`, both
-read-only. The evidence search uses the separate ClaimCheck-origin profile. If browser
-storage policy hides that profile from the frame, search reports that the key is
-unavailable. The call costs more than the consent card's token estimate, which does
-not cover the full check.
+Open **AI model settings** and start with **Otari Connect**. For manual setup, enter an OpenAI-compatible provider key, base URL, and model. The router must support browser CORS. The default chat model is `alibaba/qwen3.8-flash`. Use an Otari profile for evidence search, which calls Otari’s search endpoint. Source reads use direct browser fetch and can be blocked by the source’s CORS policy.
 
-Before hosting, replace the demo's network URL in `demo-peer/demo-peer.hocon` (tool,
-`link_labels` key and “How to work” line), set its `allowed_peers` to the ClaimCheck HTTPS
-origin, and set the bridge's `callerOrigins` to the demo's exact HTTPS origin. Update
-the ClaimCheck manifest note, rebuild both bundles and run `check_partner.mjs` against
-the hosted ClaimCheck URL. Production bridge search likewise requires a profile
-available on ClaimCheck's origin because key cookies are mirrored only on loopback.
+Profiles are stored in the browser, scoped to each site origin. A tab-only setup uses session storage. The browser sends credentials to the configured provider for inference or search. Keys are kept out of peer requests, prompts, and published files. ClaimCheck funds no inference.
 
-Run the credential-free scripted tests with Node.js 24:
+## Demo peer and consent
+
+1. Save the same Otari profile in **AI model settings** on ClaimCheck first and then on the demo peer. The caller uses its own router and key for inference. A separate ClaimCheck-origin frame reads the profile saved on ClaimCheck for evidence search. Browser storage policy can hide that profile from the frame, in which case search reports that the key is unavailable. The positive path in a live cross-site browser session is pending.
+2. Enter a short claim in the demo chat, such as “Mars has two moons.” The consent card identifies ClaimCheck, shows its host, and previews the first 140 characters of the request. Review the preview and select **Allow**. **Always allow** remembers the decision for that host until reload. **Decline** skips the contact.
+3. ClaimCheck’s named network runs in the demo visitor’s browser and returns the briefing to the chat. The request contains the claim text and a per-call UUID. The tool instructions exclude chat history and personal details, and the runtime shares zero private-context fields. Enter only information you intend to send because the runtime forwards the full claim request. The bridge offers two read-only evidence actions.
+
+### Production and loopback routing
+
+The checkout points the demo at the live ClaimCheck network (`https://claimcheck-khaki.vercel.app/claimcheck`). Both the hosted demo and a local copy target it by default. The exact loopback origins stay allow-listed. To restore a fully local setup from the production-wired checkout, run these commands from the repository root, then start both local servers as shown above.
 
 ```sh
+sed -i -E 's|https://[^/" ]+/claimcheck|http://127.0.0.1:8080/claimcheck|g' demo-peer/demo-peer.hocon
+node ../upstream/skills/agentify-website/scripts/build_network.mjs demo-peer/demo-peer.hocon --manifest demo-peer/agent-manifest.json
+```
+
+## Agentic Web conformance
+
+The bundle targets the **Worldwide Agentic Web MVP Profile 0.3, 18 Nov 2026**, as pinned in T-0.3 at upstream HEAD `90d561d6`. Both sites publish an `agent-manifest.json`, a resolved data-only network file (`claimcheck.network.json` or `demo-peer.network.json`), and `links.json`. ClaimCheck also publishes its action bridge. The Vercel configs grant cross-origin reads of the public metadata and network files. The bridge’s exact caller allow-list governs action access separately.
+
+The seven §6 checks cover HTTPS publication, browser startup with the default model configuration and BYOK, internal delegation plus grounded site actions, a named second-origin network after consent, caller key and router isolation, private-context isolation, and visible refusals for invalid networks, cycles, budget exhaustion, and denied origins. The scripted suites exercise the network behavior and peer boundaries. Production HTTPS/CORS and live browser/provider behavior require separate verification.
+
+Run the credential-free checks with Node.js 24.
+
+```sh
+node ../upstream/skills/agentify-website/scripts/build_network.mjs claimcheck.hocon --manifest agent-manifest.json --check
+node ../upstream/skills/agentify-website/scripts/build_network.mjs demo-peer/demo-peer.hocon --manifest demo-peer/agent-manifest.json --check
 node --test "tests/*.test.mjs"
 ```

@@ -10,7 +10,15 @@ import { dispatchToolCall, executeToolCalls } from "../demo-peer/runtime/runner.
 import { verificationMessage } from "../demo-peer/site.js";
 import { StubDocument } from "./stub_document.mjs";
 
-const claimcheck = "http://127.0.0.1:8080";
+// The ClaimCheck origin under test is whatever the built demo-peer network
+// calls — the production URL after Slice 4 wiring, the loopback URL before
+// it. The harness serves ClaimCheck files from disk for that origin, so the
+// scripted peer flow verifies the configured origin, not a hardcoded one.
+// (The demo caller stays on loopback; the bridge allow-list carries both.)
+const partnerNetwork = JSON.parse(await readFile(new URL("../demo-peer/demo-peer.network.json", import.meta.url), "utf8"));
+const partnerUrl = partnerNetwork.tools[0].tools[0];
+const claimcheck = new URL(partnerUrl).origin;
+const claimcheckHost = new URL(partnerUrl).host;
 const demo = "http://localhost:8081";
 const denied = "http://localhost:8082";
 const router = "https://router.example/v1";
@@ -296,7 +304,7 @@ test("Decline prevents all requests to ClaimCheck", async (t) => {
   assert.equal(requests.filter(({ origin }) => origin === claimcheck).length, 0);
   card.answer("decline");
   const { text } = await turn;
-  assert.equal(text, "The user declined to contact 127.0.0.1:8080. Proceed without it and note that to the user.");
+  assert.equal(text, `The user declined to contact ${claimcheckHost}. Proceed without it and note that to the user.`);
   assert.equal(requests.filter(({ origin }) => origin === claimcheck).length, 0);
   t.diagnostic(`${text} ClaimCheck-origin requests before and after decline: 0.`);
 });
@@ -316,7 +324,7 @@ test("Allow runs the read-only network, keeps private context local and matches 
   const turn = engine.runTurn(message, { slyData: { confidential: "PRIVATE_SLY_DATA" } });
   const info = await card.shown;
   assert.equal(info.peerLabel, "ClaimCheck");
-  assert.equal(info.peerOrigin, "127.0.0.1:8080");
+  assert.equal(info.peerOrigin, claimcheckHost);
   assert.equal(info.requestText, `${claim}\nclaim_id: ${claim_id}`);
   assert.equal(requests.filter(({ origin }) => origin === claimcheck).length, 0);
   card.answer("allow");
@@ -357,7 +365,7 @@ test("Allow runs the read-only network, keeps private context local and matches 
   assert.deepEqual(writeErrors, [
     "Error: unknown tool 'website_submit_claim'", "Error: unknown tool 'website_set_briefing'",
   ]);
-  t.diagnostic(`Allowed ClaimCheck (127.0.0.1:8080); ${publicRequests.length} origin requests carried no Authorization or credential. Router before/after: ${router}.`);
+  t.diagnostic(`Allowed ClaimCheck (${claimcheckHost}); ${publicRequests.length} origin requests carried no Authorization or credential. Router before/after: ${router}.`);
   t.diagnostic(`Peer user message matched the exact claim + UUID; filtered sly_data was {}. Remote checker website tools: ${checkerTools[0].filter((name) => name.startsWith("website_")).join(", ")}.`);
   t.diagnostic(`${writeErrors.join("; ")}. ClaimCheck state and page snapshot unchanged.`);
 
