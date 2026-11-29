@@ -23,7 +23,7 @@
         <label for="source-url">Source URL <small>(optional)</small></label>
         <input id="source-url" type="url" maxlength="2000">
         <div class="form-buttons">
-          <button type="submit">Check</button>
+          <button type="submit">Save claim</button>
           <button type="reset">Clear</button>
         </div>
         <p id="claim-status" role="status"></p>
@@ -42,12 +42,12 @@
   <section class="about" aria-labelledby="about-heading">
     <h2 id="about-heading">About ClaimCheck</h2>
     <p id="purpose">ClaimCheck is designed to compare independent model verdicts and show their evidence.</p>
-    <p id="limits">Live checks arrive in Slice 2. This version accepts claims in the current tab. It has no accounts, check history, scheduled checks, or peer verification.</p>
+    <p id="limits">Live evidence checks use your configured provider. ClaimCheck has no accounts, check history, scheduled checks, or peer verification.</p>
   </section>
 
 <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
   <h2 id="assistant-heading">Ask ClaimCheck</h2>
-  <p>Ask about the current claim, or ask the assistant to enter one for you.</p>
+  <p>Ask the assistant to check the current claim, or give it a claim in chat.</p>
   <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below.</p>
   <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
   <div id="agent-app">

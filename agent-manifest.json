@@ -5,7 +5,7 @@
       "name": "claimcheck",
       "front_man": "claimcheck_front",
       "hocon": "./claimcheck.network.json",
-      "description": "Read ClaimCheck’s current page state, enter a claim, and see what this version supports.",
+      "description": "Read or enter a claim and run three independent evidence checks for a cited briefing.",
       "tags": [
         "agentified-website"
       ],
@@ -73,7 +73,9 @@
       "get_claimcheck_state",
       "submit_claim",
       "otari_search",
-      "otari_fetch"
+      "otari_fetch",
+      "get_checker_usage",
+      "set_briefing"
     ]
   }
 }

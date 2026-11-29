@@ -2,7 +2,7 @@
 
 ClaimCheck is an open agentic website designed to compare three independent model assessments and present a cited briefing.
 
-**Slice 1 — site skeleton; live checks arrive in Slice 2**
+**Slice 2 — three-model evidence checks and cited briefings**
 
 From the repository root, with the upstream checkout in the sibling `upstream` directory and Node.js 22 or newer, run:
 

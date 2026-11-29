@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { createServer } from "node:http";
 import { ActionRegistry } from "../runtime/actions.js";
 import { AgentNetwork, validateNetwork } from "../runtime/kernel.js";
 import { runAgent } from "../runtime/runner.js";
@@ -18,6 +19,9 @@ const BASE = "http://127.0.0.1:8080";
 const CALL_BUDGET = 16000;
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 globalThis.document = StubDocument.fromHtml(html, `${BASE}/`);
+globalThis.sessionStorage = undefined;
+globalThis.DOMParser = undefined;
+globalThis.__nsweb = undefined;
 const { App } = await import("../js/app.js");
 const { registerActions } = await import("../site-actions.js");
 const { AssistantMount } = await import("../site.js");
@@ -139,13 +143,14 @@ test("network has five agents, separate checker defaults and closed links", asyn
   assert.equal(manifest.llm_router.publisher_funded, undefined);
 });
 
-test("exactly four actions are registered locally with the declared effects", async () => {
+test("exactly six actions are registered locally with the declared effects", async () => {
   const { manifest } = await AgentifiedSiteTest.load();
   const registry = await AgentifiedSiteTest.registry();
   const entries = registry.catalog(AgentifiedSiteTest.scope());
   assert.deepEqual(entries.map(({ name }) => name).sort(), [...manifest.actions.agentTools].sort());
   assert.deepEqual(Object.fromEntries(entries.map(({ name, effect }) => [name, effect])), {
     get_claimcheck_state: "read", submit_claim: "write", otari_search: "read", otari_fetch: "read",
+    get_checker_usage: "read", set_briefing: "write",
   });
   assert.ok(entries.every(({ availability }) => availability === "local-only"));
 });
@@ -170,7 +175,7 @@ test("claim write updates the form, leaves focus in place and protects state fro
   assert.equal(claimField.value, args.claim.trim());
   assert.equal(document.getElementById("source-url").value, args.source_url);
   assert.equal(document.activeElement, claimField);
-  assert.match(document.getElementById("claim-status").textContent, /Live checks arrive/);
+  assert.match(document.getElementById("claim-status").textContent, /Ask the assistant to check it/);
 
   const snapshot = document.snapshot();
   const state = App.page.getState();
@@ -219,28 +224,109 @@ test("the standalone form submits, refuses an empty claim and clears the page", 
   assert.equal(get("verdict").textContent, "No briefing yet.");
 });
 
-test("the two evidence stubs refuse every input without changing the page or using fetch", (t) => {
-  const fetch = t.mock.method(globalThis, "fetch", () => assert.fail("Unexpected network request"));
+function registerDefinitions() {
   const definitions = new Map();
   registerActions({ register: (definition) => definitions.set(definition.name, definition) });
-  assert.equal(definitions.get(READ_ACTION).execute({ unexpected: true }).ok, false);
-  App.page.submitClaim({ claim: "Mars has two moons." });
-  const before = document.snapshot();
-  const state = App.page.getState();
-  for (const [name, property, limit] of [["otari_search", "query", 500], ["otari_fetch", "url", 2000]]) {
-    const action = definitions.get(name);
-    assert.deepEqual(action.inputSchema.required, [property]);
-    assert.equal(action.inputSchema.properties[property].minLength, 1);
-    assert.equal(action.inputSchema.properties[property].maxLength, limit);
-    for (const args of [undefined, null, {}, { [property]: "x" }, { [property]: "x".repeat(limit) }]) {
-      assert.deepEqual(action.execute(args), {
-        ok: false, reason: "Otari gateway wiring lands in Slice 2 (T-2.1) — no live check runs yet.",
-      });
+  return definitions;
+}
+
+test("evidence actions use the gateway wire format and browser source retrieval", async (t) => {
+  const requests = [];
+  const handle = async (request, response) => {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : null;
+    requests.push({ path: request.url, method: request.method, authorization: request.headers.authorization, body });
+    if (request.url === "/api/v1/search") {
+      if (body.query === "error") response.writeHead(403);
+      if (body.query === "broken") return response.end("{");
+      return response.end(JSON.stringify({ results: body.query === "empty" ? [] : [
+        { title: "Source", url: "https://example.org/source", snippet: "Retrieved excerpt" },
+      ] }));
     }
+    if (request.url === "/source") return response.end("<title>Source</title><p>Evidence</p><script>hidden</script>");
+    response.writeHead(404).end();
+  };
+  const server = createServer(handle);
+  let base;
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    t.after(() => new Promise((resolve) => server.close(resolve)));
+    base = `http://127.0.0.1:${server.address().port}`;
+  } catch (error) {
+    if (error.code !== "EPERM" && error.code !== "EACCES") throw error;
+    t.diagnostic(`HTTP listener blocked: ${error.message}. Exercising the same handler with in-process fetch.`);
+    base = "http://127.0.0.1:1";
+    t.mock.method(globalThis, "fetch", async (url, options) => {
+      const request = {
+        url: new URL(url).pathname, method: options.method || "GET",
+        headers: { authorization: options.headers?.Authorization },
+        async *[Symbol.asyncIterator]() { if (options.body) yield Buffer.from(options.body); },
+      };
+      let status = 200;
+      let response;
+      await handle(request, {
+        writeHead(code) { status = code; return this; },
+        end(body) { response = new Response(body, { status }); },
+      });
+      return response;
+    });
   }
+  const values = new Map([["nsweb-byok-router", `${base}/api/v1`]]);
+  t.mock.property(globalThis, "sessionStorage", { getItem: (name) => values.get(name) ?? null });
+  t.mock.property(globalThis, "DOMParser", class {
+    parseFromString(source, type) {
+      assert.equal(type, "text/html");
+      assert.match(source, /<script>hidden<\/script>/);
+      let removed = false;
+      return {
+        title: "Source",
+        querySelectorAll(selector) {
+          assert.equal(selector, "script, style");
+          return [{ remove() { removed = true; } }];
+        },
+        body: { get textContent() { assert.ok(removed); return "Evidence"; } },
+      };
+    }
+  });
+  const definitions = registerDefinitions();
+  const search = definitions.get("otari_search").execute;
+  const fetchSource = definitions.get("otari_fetch").execute;
+  const before = document.snapshot();
+  assert.equal(definitions.get(READ_ACTION).execute({ unexpected: true }).ok, false);
+  assert.match((await search({ query: "Apollo" })).reason, /^No AI provider key/);
+  assert.equal((await search({ query: " " })).ok, false);
+  assert.equal((await fetchSource({ url: "https://user@example.org/" })).ok, false);
+  assert.equal(requests.length, 0);
+  values.set("nsweb-byok-tab-key", "fixture-credential");
+  const searchResult = await search({ query: " Apollo " });
+  assert.ok(Number.isFinite(Date.parse(searchResult.retrieved_at)));
+  assert.deepEqual({ ...searchResult, retrieved_at: null }, {
+    retrieved_at: null,
+    ok: true, source: new URL(base).host, usage: null, results: [
+      { title: "Source", url: "https://example.org/source", snippet: "Retrieved excerpt" },
+    ],
+  });
+  assert.deepEqual(requests[0], {
+    path: "/api/v1/search", method: "POST", authorization: "Bearer fixture-credential",
+    body: { query: "Apollo", max_results: 5 },
+  });
+  values.set("nsweb-byok-tab-key", "second-fixture-credential");
+  assert.match((await search({ query: "error" })).reason, /HTTP 403/);
+  assert.equal(requests[1].authorization, "Bearer second-fixture-credential");
+  assert.match((await search({ query: "broken" })).reason, /invalid|not valid JSON/);
+  assert.equal((await search({ query: "empty" })).note, "No evidence found.");
+  const source = await fetchSource({ url: `${base}/source` });
+  assert.deepEqual({ ...source, retrieved_at: null }, {
+    ok: true, url: `${base}/source`, title: "Source", text: "Evidence", usage: null, retrieved_at: null,
+  });
+  assert.ok(Number.isFinite(Date.parse(source.retrieved_at)));
+  assert.equal(requests.at(-1).authorization, undefined);
+  assert.match((await fetchSource({ url: `${base}/missing` })).reason, /HTTP 404.*cross-origin/);
   assert.deepEqual(document.snapshot(), before);
-  assert.deepEqual(App.page.getState(), state);
-  assert.equal(fetch.mock.callCount(), 0);
 });
 
 test("date includes the local weekday and the assistant markup has no unfilled fields", (t) => {
@@ -249,7 +335,7 @@ test("date includes the local weekday and the assistant markup has no unfilled f
   t.mock.timers.tick(60_000);
   assert.deepEqual(App.page.getState().today, { date: "2026-11-30", label: "Monday, November 30, 2026" });
   assert.deepEqual(AssistantMount.DIALOGS, {});
-  assert.match(AssistantMount.GREETING, /Live checks arrive in Slice 2/);
+  assert.match(AssistantMount.GREETING, /run three evidence checks/);
   assert.match(html, /id="assistant-heading">Ask ClaimCheck</);
   for (const slot of ["header", "chat", "agents", "settings"]) {
     assert.ok(html.includes(`data-ns-slot="${slot}"`));
@@ -274,3 +360,230 @@ test("the fixture snapshot has four distinct scenarios and refreshes by stable I
   }
   assert.equal(refreshed.size, 4);
 });
+
+const fixtures = JSON.parse(await readFile(new URL("../fixtures/claims.json", import.meta.url), "utf8"));
+const alternativeDepthUrl = "https://www.nature.com/articles/s41597-026-08267-z";
+const apolloRecordUrl = "https://www.nasa.gov/history/alsj/a11/a11.html";
+const byChecker = ["a", "b", "c"];
+
+async function scriptedCheck(t, fixture, { sample = false, missing = false, allMissing = false, override } = {}) {
+  const loaded = await AgentifiedSiteTest.load();
+  const registry = await AgentifiedSiteTest.registry();
+  const searchQueries = [];
+  const verdicts = new Map();
+  const retrieved = new Map();
+  const summaries = {
+    consensus: "All three models support the Apollo 11 landing claim.",
+    contested: "The NOAA estimate and the Nature multibeam measurements give different maxima.",
+    "single-source": sample ? "Single-source: one checker found evidence."
+      : "Single-source: the claim concerns the wording of one NASA page.",
+    unverified: "No evidence found.",
+  };
+  const excerptFor = (url) => {
+    if (url === alternativeDepthUrl) return "The multibeam survey reported maxima of 10,926, 10,912 and 10,927 m.";
+    if (fixture.expected_outcome === "contested") return "The deepest observed seafloor depth was 10,935 m.";
+    if (fixture.expected_outcome === "single-source") return "The moons of Mars are Phobos and Deimos.";
+    return "Apollo 11 made the first crewed Moon landing on July 20, 1969.";
+  };
+  t.mock.property(globalThis, "sessionStorage", {
+    getItem: (name) => ({
+      "nsweb-byok-router": "https://api.otari.ai/api/v1",
+      "nsweb-byok-tab-key": "fixture-credential",
+    })[name] ?? null,
+  });
+  t.mock.property(globalThis, "DOMParser", class {
+    parseFromString(source) {
+      return { title: "Fixture source", body: { textContent: source }, querySelectorAll: () => [] };
+    }
+  });
+  t.mock.method(globalThis, "fetch", async (target, options) => {
+    const url = new URL(target);
+    if (url.pathname === "/api/v1/search") {
+      const { query } = JSON.parse(options.body);
+      searchQueries.push(query);
+      const [checker] = query.split(" ");
+      const evidenceUrl = fixture.expected_outcome === "contested" && checker !== "a" ? alternativeDepthUrl
+        : fixture.expected_outcome === "consensus" && checker !== "a" ? apolloRecordUrl
+          : fixture.source_url;
+      const results = evidenceUrl && !(fixture.expected_outcome === "single-source" && checker !== "a")
+        ? [{ url: evidenceUrl, title: "Fixture source", snippet: excerptFor(evidenceUrl) }] : [];
+      return Response.json({ results });
+    }
+    assert.equal(options.headers?.Authorization, undefined);
+    return new Response(excerptFor(url.href));
+  });
+
+  const form = document.getElementById("claim-form");
+  if (sample) {
+    form.dispatch("reset");
+  } else {
+    document.getElementById("claim").value = fixture.text;
+    document.getElementById("source-url").value = fixture.source_url || "";
+    form.dispatch("submit");
+  }
+  const sampleQuery = loaded.manifest.networks[0].sample_queries[4];
+  const request = sample ? "Mars having two moons." : [fixture.text, fixture.source_url].filter(Boolean).join("\n");
+  const model = {
+    async chat({ messages, model, parentSpan }) {
+      const span = ctx.trace.spans.get(parentSpan);
+      const usage = ctx.trace.start("model_call", { model, parent: parentSpan });
+      ctx.trace.end(usage, { usage: { prompt_tokens: 11, completion_tokens: 3 } });
+      const turns = messages.filter(({ role }) => role === "tool");
+      const input = messages.find(({ role }) => role === "user").content;
+      let step;
+      if (span.agent === "claimcheck_front") {
+        if (!turns.length && !sample) {
+          step = { tool: "website_get_claimcheck_state" };
+        } else if (turns.length === (sample ? 0 : 1)) {
+          const claim = sample
+            ? { text: input.split("verdict on ")[1], source_url: null }
+            : JSON.parse(turns[0].content).result.claim;
+          const claimRequest = [claim.text, claim.source_url].filter(Boolean).join("\n");
+          return { content: "", toolCalls: byChecker.map((checker) => ({
+            id: `delegate-${checker}`, type: "function",
+            function: { name: `checker_${checker}`, arguments: JSON.stringify({ request: claimRequest }) },
+          })) };
+        } else if (turns.length === 4 - Number(sample)) {
+          if (allMissing) return { content: "No check ran. Evidence retrieval failed for all three checkers.", toolCalls: [] };
+          if (missing) return { content: "Checker c returned no assessment. A complete briefing is unavailable.", toolCalls: [] };
+          step = { tool: "website_get_checker_usage" };
+        } else if (turns.length === 5 - Number(sample)) {
+          const { result } = JSON.parse(turns[4 - Number(sample)].content);
+          assert.equal(result.ok, true, result.reason);
+          const assessments = byChecker.map((checker, index) => {
+            const value = JSON.parse(JSON.parse(turns[index + 1 - Number(sample)].content).text);
+            const measured = result.assessments[checker];
+            assert.equal(measured.model, override || loaded.config.tools[index + 1].llm_config.model_name);
+            const callCount = retrieved.has(checker) ? 4 : 3;
+            assert.deepEqual(measured.tokens, { prompt: 11 * callCount, completion: 3 * callCount, total: 14 * callCount });
+            return { ...value, ...measured };
+          });
+          step = { tool: "cross_examiner", arguments: { request: JSON.stringify({
+            verdicts: assessments, claim_id: result.claim_id, generated_at: result.generated_at,
+          }) } };
+        } else if (turns.length === 6 - Number(sample)) {
+          step = { tool: "website_set_briefing", arguments: { briefing: JSON.parse(turns[5 - Number(sample)].content).text } };
+        } else {
+          assert.equal(JSON.parse(turns[6 - Number(sample)].content).result.ok, true);
+          step = { text: summaries[fixture.expected_outcome] };
+        }
+      } else if (span.agent.startsWith("checker_")) {
+        const checker = span.agent.at(-1);
+        assert.equal(input, request);
+        if (allMissing || (missing && checker === "c")) {
+          return { content: '{"reason":"Evidence retrieval failed."}', toolCalls: [] };
+        }
+        if (turns.length < 2) {
+          step = { tool: "website_otari_search", arguments: {
+            query: `${checker} ${turns.length ? "contradicting" : "supporting"} ${fixture.text}`,
+          } };
+        } else {
+          const hit = JSON.parse(turns[0].content).result.results[0];
+          if (hit && turns.length === 2) {
+            step = { tool: "website_otari_fetch", arguments: { url: hit.url } };
+          } else {
+            const evidence = [];
+            if (hit) {
+              const receipt = JSON.parse(turns[2].content);
+              assert.equal(receipt.result.url, hit.url);
+              assert.equal(receipt.result.text, hit.snippet);
+              retrieved.set(checker, receipt.result);
+              evidence.push({ source_url: receipt.result.url, quote: receipt.result.text, retrieved_at: receipt.result.retrieved_at });
+            } else {
+              assert.equal(JSON.parse(turns[0].content).result.note, "No evidence found.");
+            }
+            const verdict = evidence.length ? fixture.expected_outcome === "contested" && checker !== "a" ? "refuted" : "supported" : "unverified";
+            const assessment = { checker, verdict, evidence };
+            verdicts.set(checker, assessment);
+            step = { text: JSON.stringify(assessment) };
+          }
+        }
+      } else {
+        assert.equal(span.agent, "cross_examiner");
+        const data = JSON.parse(input);
+        assert.deepEqual(Object.keys(data), ["verdicts", "claim_id", "generated_at"]);
+        const totals = Object.create(null);
+        for (const { checker, verdict, evidence, model, tokens } of data.verdicts) {
+          assert.deepEqual({ checker, verdict, evidence }, verdicts.get(checker));
+          totals[model] ??= { prompt: 0, completion: 0 };
+          totals[model].prompt += tokens.prompt;
+          totals[model].completion += tokens.completion;
+        }
+        const positions = data.verdicts.map(({ model, verdict, evidence }) =>
+          `${model}: ${verdict}${evidence.length ? ` (${evidence[0].quote})` : ""}`);
+        step = { text: JSON.stringify({
+          ...data, outcome: fixture.expected_outcome,
+          summary: [summaries[fixture.expected_outcome], ...positions].join(" "),
+          citations: [...new Set(data.verdicts.flatMap(({ evidence }) => evidence.map(({ source_url }) => source_url)))],
+          token_accounting: totals,
+        }) };
+      }
+      return new ScriptedModel([step]).chat({ messages });
+    },
+  };
+  const ctx = AgentifiedSiteTest.context(loaded, registry, model, () => assert.fail("A reversible write opened confirmation"));
+  ctx.modelOverride = override;
+  t.mock.property(globalThis, "__nsweb", { trace: ctx.trace });
+  const query = sample ? sampleQuery : "Check the claim in the form.";
+  const result = await runAgent(ctx, ctx.frontMan, query, null, []);
+  const briefing = App.page.getState().briefing;
+  assert.equal(searchQueries.length, allMissing ? 0 : missing ? 4 : 6);
+  assert.equal(new Set(searchQueries).size, searchQueries.length);
+  if (missing || allMissing) {
+    assert.match(result.text, allMissing ? /No check ran/ : /Checker c returned no assessment/);
+    assert.equal(briefing, null);
+    return;
+  }
+  assert.ok(briefing, result.text);
+  assert.equal(briefing.outcome, fixture.expected_outcome);
+  assert.equal(document.getElementById("verdict").textContent, briefing.outcome);
+  assert.match(document.getElementById("summary").textContent, new RegExp(summaries[briefing.outcome], "i"));
+  assert.deepEqual(document.getElementById("citations").textContent,
+    briefing.citations.join("\n") || "No citations yet.");
+  for (const [model, { prompt, completion }] of Object.entries(briefing.token_accounting)) {
+    assert.ok(document.getElementById("tokens").textContent.includes(`${model} · ${prompt} prompt, ${completion} completion, ${prompt + completion} total`));
+  }
+  if (briefing.outcome === "contested") {
+    assert.deepEqual(briefing.citations, [fixture.source_url, alternativeDepthUrl]);
+    assert.deepEqual(briefing.verdicts.map(({ verdict }) => verdict), ["supported", "refuted", "refuted"]);
+    assert.match(briefing.summary, /alibaba\/qwen3\.8-flash: supported.*10,935 m/);
+    assert.match(briefing.summary, /alibaba\/qwen3\.5-flash: refuted.*10,912 and 10,927 m/);
+  }
+  if (briefing.outcome === "unverified") {
+    assert.deepEqual(briefing.citations, []);
+    assert.ok(briefing.verdicts.every(({ verdict, evidence }) => verdict === "unverified" && !evidence.length));
+  }
+  if (sample) assert.match(result.text, /Single-source/);
+  if (override) assert.deepEqual(Object.keys(briefing.token_accounting), [override]);
+
+  const before = document.snapshot();
+  const write = registerDefinitions().get("set_briefing");
+  for (const malformed of [
+    { ...briefing, outcome: "unknown" }, { ...briefing, verdicts: briefing.verdicts.slice(1) },
+    { ...briefing, citations: ["https://user@example.org/"] }, { ...briefing, token_accounting: {} },
+  ]) {
+    assert.equal(write.execute({ briefing: JSON.stringify(malformed) }).ok, false);
+    assert.deepEqual(document.snapshot(), before);
+    assert.deepEqual(App.page.getState().briefing, briefing);
+  }
+  form.dispatch("reset");
+  assert.equal(App.page.getState().briefing, null);
+  assert.equal(document.getElementById("verdict").textContent, "No briefing yet.");
+}
+
+test("a missing assessment is reported without a guessed briefing", (t) =>
+  scriptedCheck(t, fixtures[0], { missing: true }));
+
+test("three failed assessments report that no check ran", (t) =>
+  scriptedCheck(t, fixtures[0], { allMissing: true }));
+
+for (const fixture of fixtures) {
+  test(`scripted runtime renders the ${fixture.expected_outcome} briefing for ${fixture.claim_id}`, (t) =>
+    scriptedCheck(t, fixture));
+}
+
+test("sample query 5 asks for a sourced verdict with an empty form", (t) =>
+  scriptedCheck(t, { ...fixtures[2], text: "Mars having two moons." }, { sample: true }));
+
+test("visitor model override combines measured usage under one model", (t) =>
+  scriptedCheck(t, fixtures[0], { override: "alibaba/qwen3.8-flash" }));

@@ -12,14 +12,14 @@ export class AssistantMount {
   /**
    * The first chat message once the visitor has a key: what the assistant can do here.
    */
-  static GREETING = "I can read this tab’s claim, fill in the form, and explain what ClaimCheck can do. Live checks arrive in Slice 2.";
+  static GREETING = "I can read this tab’s claim, run three evidence checks using the configured models, and show a cited briefing. Accounts, check history, and peer verification are unavailable.";
 
   /**
    * The confirmation dialog's words for each irreversible action. Name each button after
    * what it does, so that "Cancel" never has two meanings. With no irreversible action,
    * leave this empty.
    */
-  // Slice 1 has no irreversible actions.
+  // ClaimCheck has no irreversible actions.
   static DIALOGS = {};
 
   /**
