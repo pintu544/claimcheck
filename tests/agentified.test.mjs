@@ -17,6 +17,7 @@ const NETWORK_NAME = "claimcheck";
 const READ_ACTION = "get_claimcheck_state";
 const BASE = "http://127.0.0.1:8080";
 const CALL_BUDGET = 16000;
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 globalThis.document = StubDocument.fromHtml(html, `${BASE}/`);
 globalThis.sessionStorage = undefined;
@@ -157,20 +158,30 @@ test("exactly six actions are registered locally with the declared effects", asy
 
 test("front agent reads page state through the runtime and stays within the prompt budget", AgentifiedSiteTest.testReadActionRunsAsTool);
 
-test("claim write updates the form, leaves focus in place and protects state from bad input", async () => {
+test("front claim write updates the form, leaves focus in place and protects state from bad input", async (t) => {
+  const loaded = await AgentifiedSiteTest.load();
   const registry = await AgentifiedSiteTest.registry();
-  const scope = AgentifiedSiteTest.scope();
-  const action = registry.catalog(scope).find(({ name }) => name === "submit_claim").ref;
   const args = { claim: " Mars has two moons. ", source_url: "https://science.nasa.gov/mars/moons/" };
   const claimField = document.getElementById("claim");
   document.activeElement = claimField;
   claimField.focus();
-  const plan = registry.prepare({ kind: "action", action, arguments: args });
-  const [receipt] = await registry.execute(plan, () => true, "test-write");
+  const model = new ScriptedModel([
+    { tool: "website_submit_claim", arguments: args },
+    { text: "Claim saved." },
+  ]);
+  const ctx = AgentifiedSiteTest.context(loaded, registry, model);
+  t.mock.property(globalThis, "__nsweb", { trace: ctx.trace });
+  await runAgent(ctx, ctx.frontMan, "Save this claim.", null, []);
+  const [receipt] = model.toolResults(1);
   assert.equal(receipt.status, "succeeded");
   assert.deepEqual(receipt.result, {
-    ok: true, claim: { text: args.claim.trim(), source_url: args.source_url },
+    ok: true, claim: {
+      claim_id: receipt.result.claim.claim_id, text: args.claim.trim(), source_url: args.source_url,
+      submitted_at: receipt.result.claim.submitted_at,
+    },
   });
+  assert.match(receipt.result.claim.claim_id, uuidPattern);
+  assert.equal(new Date(receipt.result.claim.submitted_at).toISOString(), receipt.result.claim.submitted_at);
   assert.deepEqual(App.page.getState().claim, receipt.result.claim);
   assert.equal(claimField.value, args.claim.trim());
   assert.equal(document.getElementById("source-url").value, args.source_url);
@@ -179,16 +190,14 @@ test("claim write updates the form, leaves focus in place and protects state fro
 
   const snapshot = document.snapshot();
   const state = App.page.getState();
-  const definitions = new Map();
-  registerActions({ register: (definition) => definitions.set(definition.name, definition) });
-  const write = definitions.get("submit_claim");
+  const execute = asFrontAction(ctx.trace, "submit_claim");
   for (const invalid of [
     null, {}, { claim: 2 }, { claim: "   " }, { claim: "x".repeat(4001) },
     { claim: "x", source_url: null }, { claim: "x", source_url: "x".repeat(2001) },
     { claim: "x", source_url: "relative" }, { claim: "x", source_url: "file:///claim" },
     { claim: "x", source_url: "https://user@science.nasa.gov/" }, { claim: "x", extra: true },
   ]) {
-    const refusal = write.execute(invalid);
+    const refusal = execute(invalid);
     assert.equal(refusal.ok, false);
     assert.match(refusal.reason, /.+/);
     assert.deepEqual(App.page.getState(), state);
@@ -198,6 +207,52 @@ test("claim write updates the form, leaves focus in place and protects state fro
   assert.deepEqual(App.page.getState(), state);
   state.claim.text = "Changed state copy";
   assert.equal(App.page.getState().claim.text, args.claim.trim());
+});
+
+test("checker writes receive permission refusals and leave the claim and briefing unchanged", async (t) => {
+  const loaded = await AgentifiedSiteTest.load();
+  const registry = await AgentifiedSiteTest.registry();
+  const { claim } = App.page.submitClaim({ claim: "Original claim." });
+  const briefing = {
+    claim_id: claim.claim_id, claim_text: claim.text, outcome: "unverified", summary: "No evidence found.",
+    verdicts: ["a", "b", "c"].map((checker) => ({
+      checker, model: "fixture-model", verdict: "unverified", evidence: [],
+      tokens: { prompt: 0, completion: 0, total: 0 },
+    })),
+    citations: [], token_accounting: { "fixture-model": 0 }, generated_at: claim.submitted_at,
+  };
+  assert.deepEqual(App.page.setBriefing(briefing), { ok: true });
+  const state = App.page.getState();
+  const snapshot = document.snapshot();
+  const front = new ScriptedModel([
+    { tool: "checker_a", arguments: { request: claim.text } },
+    { text: "Check complete." },
+  ]);
+  const checker = new ScriptedModel([
+    { tool: "website_submit_claim", arguments: { claim: "Rogue replacement." } },
+    { tool: "website_set_briefing", arguments: {
+      briefing: JSON.stringify({ ...briefing, summary: "Rogue replacement." }),
+    } },
+    { text: "No assessment." },
+  ]);
+  const model = {
+    chat(args) {
+      const { agent } = ctx.trace.spans.get(args.parentSpan);
+      return (agent === ctx.frontMan ? front : checker).chat(args);
+    },
+  };
+  const ctx = AgentifiedSiteTest.context(loaded, registry, model);
+  t.mock.property(globalThis, "__nsweb", { trace: ctx.trace });
+  t.after(() => App.page.clear());
+  await runAgent(ctx, ctx.frontMan, "Check the saved claim.", null, []);
+  const receipts = checker.toolResults(2);
+  assert.deepEqual(receipts.map(({ status }) => status), ["succeeded", "succeeded"]);
+  assert.deepEqual(receipts.map(({ result }) => result), [
+    { ok: false, reason: "Only the front agent may submit a claim." },
+    { ok: false, reason: "Only the front agent may publish a briefing." },
+  ]);
+  assert.deepEqual(App.page.getState(), state);
+  assert.deepEqual(document.snapshot(), snapshot);
 });
 
 test("the standalone form submits, refuses an empty claim and clears the page", () => {
@@ -215,7 +270,8 @@ test("the standalone form submits, refuses an empty claim and clears the page", 
   get("claim").value = "x";
   get("source-url").value = "";
   form.dispatch("submit");
-  assert.deepEqual(App.page.getState().claim, { text: "x", source_url: null });
+  assert.equal(App.page.getState().claim.text, "x");
+  assert.equal(App.page.getState().claim.source_url, null);
   form.dispatch("reset");
   assert.equal(App.page.getState().claim, null);
   assert.equal(get("claim").value, "");
@@ -228,6 +284,21 @@ function registerDefinitions() {
   const definitions = new Map();
   registerActions({ register: (definition) => definitions.set(definition.name, definition) });
   return definitions;
+}
+
+// Exercise action-level validation directly under a front tool span.
+function asFrontAction(trace, name) {
+  const { execute } = registerDefinitions().get(name);
+  return (args) => {
+    const parent = trace.start("agent", { isTopFrontMan: true, network: NETWORK_NAME });
+    const tool = trace.start("tool", { parent, tool: `website_${name}` });
+    try {
+      return execute(args);
+    } finally {
+      trace.end(tool);
+      trace.end(parent);
+    }
+  };
 }
 
 test("evidence actions use the gateway wire format and browser source retrieval", async (t) => {
@@ -421,8 +492,11 @@ async function scriptedCheck(t, fixture, { sample = false, missing = false, allM
     document.getElementById("source-url").value = fixture.source_url || "";
     form.dispatch("submit");
   }
+  const savedClaim = App.page.getState().claim;
   const sampleQuery = loaded.manifest.networks[0].sample_queries[4];
   const request = sample ? "Mars having two moons." : [fixture.text, fixture.source_url].filter(Boolean).join("\n");
+  const claimText = sample ? fixture.text : savedClaim.text;
+  let usageClaimId;
   const model = {
     async chat({ messages, model, parentSpan }) {
       const span = ctx.trace.spans.get(parentSpan);
@@ -447,9 +521,18 @@ async function scriptedCheck(t, fixture, { sample = false, missing = false, allM
           if (allMissing) return { content: "No check ran. Evidence retrieval failed for all three checkers.", toolCalls: [] };
           if (missing) return { content: "Checker c returned no assessment. A complete briefing is unavailable.", toolCalls: [] };
           step = { tool: "website_get_checker_usage" };
-        } else if (turns.length === 5 - Number(sample)) {
+        } else if (turns.length === 5 - Number(sample) || (!sample && turns.length === 6)) {
           const { result } = JSON.parse(turns[4 - Number(sample)].content);
           assert.equal(result.ok, true, result.reason);
+          if (usageClaimId !== undefined) {
+            assert.equal(JSON.parse(turns[5].content).result.claim_id, usageClaimId);
+          }
+          usageClaimId = result.claim_id;
+          assert.match(usageClaimId, uuidPattern);
+          if (!sample) assert.equal(usageClaimId, savedClaim.claim_id);
+          if (!sample && turns.length === 5) {
+            return new ScriptedModel([{ tool: "website_get_checker_usage" }]).chat({ messages });
+          }
           const assessments = byChecker.map((checker, index) => {
             const value = JSON.parse(JSON.parse(turns[index + 1 - Number(sample)].content).text);
             const measured = result.assessments[checker];
@@ -459,12 +542,12 @@ async function scriptedCheck(t, fixture, { sample = false, missing = false, allM
             return { ...value, ...measured };
           });
           step = { tool: "cross_examiner", arguments: { request: JSON.stringify({
-            verdicts: assessments, claim_id: result.claim_id, generated_at: result.generated_at,
+            verdicts: assessments, claim_id: result.claim_id, claim_text: claimText, generated_at: result.generated_at,
           }) } };
-        } else if (turns.length === 6 - Number(sample)) {
-          step = { tool: "website_set_briefing", arguments: { briefing: JSON.parse(turns[5 - Number(sample)].content).text } };
+        } else if (turns.length === (sample ? 5 : 7)) {
+          step = { tool: "website_set_briefing", arguments: { briefing: JSON.parse(turns.at(-1).content).text } };
         } else {
-          assert.equal(JSON.parse(turns[6 - Number(sample)].content).result.ok, true);
+          assert.equal(JSON.parse(turns.at(-1).content).result.ok, true);
           step = { text: summaries[fixture.expected_outcome] };
         }
       } else if (span.agent.startsWith("checker_")) {
@@ -501,7 +584,7 @@ async function scriptedCheck(t, fixture, { sample = false, missing = false, allM
       } else {
         assert.equal(span.agent, "cross_examiner");
         const data = JSON.parse(input);
-        assert.deepEqual(Object.keys(data), ["verdicts", "claim_id", "generated_at"]);
+        assert.deepEqual(Object.keys(data), ["verdicts", "claim_id", "claim_text", "generated_at"]);
         const totals = Object.create(null);
         for (const { checker, verdict, evidence, model, tokens } of data.verdicts) {
           assert.deepEqual({ checker, verdict, evidence }, verdicts.get(checker));
@@ -536,6 +619,9 @@ async function scriptedCheck(t, fixture, { sample = false, missing = false, allM
   }
   assert.ok(briefing, result.text);
   assert.equal(briefing.outcome, fixture.expected_outcome);
+  assert.equal(briefing.claim_id, usageClaimId);
+  assert.equal(briefing.claim_text, claimText);
+  assert.deepEqual(App.page.getState().claim, savedClaim);
   assert.equal(document.getElementById("verdict").textContent, briefing.outcome);
   assert.match(document.getElementById("summary").textContent, new RegExp(summaries[briefing.outcome], "i"));
   assert.deepEqual(document.getElementById("citations").textContent,
@@ -557,14 +643,29 @@ async function scriptedCheck(t, fixture, { sample = false, missing = false, allM
   if (override) assert.deepEqual(Object.keys(briefing.token_accounting), [override]);
 
   const before = document.snapshot();
-  const write = registerDefinitions().get("set_briefing");
+  const execute = asFrontAction(ctx.trace, "set_briefing");
+  const { claim_text: _, ...missingText } = briefing;
   for (const malformed of [
+    missingText, { ...briefing, claim_text: " " }, { ...briefing, extra: true },
     { ...briefing, outcome: "unknown" }, { ...briefing, verdicts: briefing.verdicts.slice(1) },
     { ...briefing, citations: ["https://user@example.org/"] }, { ...briefing, token_accounting: {} },
   ]) {
-    assert.equal(write.execute({ briefing: JSON.stringify(malformed) }).ok, false);
+    assert.equal(execute({ briefing: JSON.stringify(malformed) }).ok, false);
     assert.deepEqual(document.snapshot(), before);
     assert.deepEqual(App.page.getState().briefing, briefing);
+  }
+  if (!sample) {
+    const state = App.page.getState();
+    const stale = { ...briefing, claim_id: crypto.randomUUID() };
+    assert.deepEqual(execute({ briefing: JSON.stringify(stale) }), {
+      ok: false, reason: "The briefing claim ID does not match the saved claim.",
+    });
+    assert.deepEqual(App.page.getState(), state);
+    assert.deepEqual(document.snapshot(), before);
+
+    form.dispatch("submit");
+    assert.notEqual(App.page.getState().claim.claim_id, savedClaim.claim_id);
+    assert.equal(App.page.getState().briefing, null);
   }
   form.dispatch("reset");
   assert.equal(App.page.getState().briefing, null);

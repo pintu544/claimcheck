@@ -108,13 +108,18 @@ async function fetchEvidence(args, { signal: actionSignal } = {}) {
   };
 }
 
+function activeFrontAgent(spans, tool) {
+  const active = [...(spans?.values() || [])].filter((span) =>
+    span.kind === "tool" && span.tool === tool && span.status === "running");
+  const parent = active.length === 1 && spans.get(active[0].parent);
+  return parent?.isTopFrontMan && parent.network === "claimcheck" ? parent : null;
+}
+
 function checkerUsage() {
   // Read the runtime's existing usage metadata only from this front agent's turn.
   const spans = globalThis.__nsweb?.trace?.spans;
-  const active = [...(spans?.values() || [])].filter((span) =>
-    span.kind === "tool" && span.tool === "website_get_checker_usage" && span.status === "running");
-  const front = active.length === 1 && spans.get(active[0].parent);
-  if (!front?.isTopFrontMan || front.network !== "claimcheck") {
+  const front = activeFrontAgent(spans, "website_get_checker_usage");
+  if (!front) {
     return refusal("Measured checker usage is unavailable outside the active ClaimCheck turn.");
   }
   const turn = [...spans.values()];
@@ -145,7 +150,9 @@ function checkerUsage() {
     }
     assessments[checker] = { model, tokens };
   }
-  return { ok: true, assessments, claim_id: crypto.randomUUID(), generated_at: new Date().toISOString() };
+  // A check started from chat with an empty form still needs a briefing ID.
+  const claim_id = App.page.getState().claim?.claim_id ?? crypto.randomUUID();
+  return { ok: true, assessments, claim_id, generated_at: new Date().toISOString() };
 }
 
 export function registerActions(actions) {
@@ -170,6 +177,9 @@ export function registerActions(actions) {
       source_url: text(SOURCE_MAX_LENGTH, "Optional HTTP or HTTPS source URL supplied by the visitor."),
     }, ["claim"]),
     execute(args) {
+      if (!activeFrontAgent(globalThis.__nsweb?.trace?.spans, "website_submit_claim")) {
+        return refusal("Only the front agent may submit a claim.");
+      }
       if (!args || typeof args !== "object" || Array.isArray(args)
           || Object.keys(args).some((key) => key !== "claim" && key !== "source_url")) {
         return { ok: false, reason: "Provide a claim and, optionally, a source URL." };
@@ -206,6 +216,9 @@ export function registerActions(actions) {
       briefing: text(18000, "The complete briefing serialized as a JSON object string."),
     }, ["briefing"]),
     execute(args) {
+      if (!activeFrontAgent(globalThis.__nsweb?.trace?.spans, "website_set_briefing")) {
+        return refusal("Only the front agent may publish a briefing.");
+      }
       if (!validArgument(args, "briefing", 18000)) return refusal("Provide the briefing as JSON.");
       let briefing;
       try {
@@ -213,6 +226,10 @@ export function registerActions(actions) {
       } catch (error) {
         if (!(error instanceof SyntaxError)) throw error;
         return refusal("Provide a valid JSON briefing.");
+      }
+      const { claim } = App.page.getState();
+      if (claim && briefing?.claim_id !== claim.claim_id) {
+        return refusal("The briefing claim ID does not match the saved claim.");
       }
       return App.page.setBriefing(briefing);
     },

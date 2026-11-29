@@ -34,8 +34,9 @@ function validVerdict(value) {
 }
 
 function validBriefing(value) {
-  if (!hasFields(value, ["claim_id", "outcome", "summary", "verdicts", "citations", "token_accounting", "generated_at"])
-      || !nonempty(value.claim_id) || !nonempty(value.summary) || !timestamp(value.generated_at)
+  if (!hasFields(value, ["claim_id", "claim_text", "outcome", "summary", "verdicts", "citations", "token_accounting", "generated_at"])
+      || !nonempty(value.claim_id) || !nonempty(value.claim_text)
+      || !nonempty(value.summary) || !timestamp(value.generated_at)
       || !Array.isArray(value.verdicts) || value.verdicts.length !== 3 || !value.verdicts.every(validVerdict)
       || new Set(value.verdicts.map(({ checker }) => checker)).size !== 3
       || !Array.isArray(value.citations) || !value.citations.every((url) => parseSourceUrl(url))
@@ -103,7 +104,12 @@ class ClaimCheckPage {
       return { ok: false, reason: "Use an absolute HTTP or HTTPS source URL without credentials." };
     }
 
-    this.#claim = { text: input.claim.trim(), source_url: sourceUrl };
+    this.#claim = {
+      claim_id: crypto.randomUUID(),
+      text: input.claim.trim(),
+      source_url: sourceUrl,
+      submitted_at: new Date().toISOString(),
+    };
     this.#briefing = null;
     this.render();
     return { ok: true, claim: structuredClone(this.#claim) };
