@@ -2,6 +2,7 @@
 import { ActionRegistry, cloneData, validateData } from "./actions.js";
 import { registerFormActions, watchHostForms } from "./form-actions.js";
 import { loadDiscoveredActions } from "./discovered-actions.js";
+import { loadTabByokSetup } from "./byok.js";
 
 const protocol = "nsdeploy-actions-v1";
 export function sameOriginAsset(base, path) {
@@ -171,7 +172,13 @@ async function discoverRemoteActions(registry, scope, url, brand) {
         if (signal?.aborted) throw new Error("Action was cancelled.");
         await executor.connect(definition.effect !== "read" || definition.availability === "top-level", signal);
         if (signal?.aborted) throw new Error("Action was cancelled.");
-        return await executor.request("execute", { name: definition.name, args, requestId });
+        // Consent to contact this peer was granted before its actions were
+        // registered; hand the caller's BYOK setup to the bridge frame over
+        // the MessageChannel (in-memory only) so evidence search works even
+        // when storage partitioning hides the frame's first-party profile.
+        let profileSetup = null;
+        try { const setup = loadTabByokSetup(); if (setup.key && setup.key !== "demo") profileSetup = setup; } catch {}
+        return await executor.request("execute", { name: definition.name, args, requestId, profileSetup });
       } finally { signal?.removeEventListener("abort", abort); executor.dispose(); }
     }));
   } catch (error) {
@@ -222,7 +229,10 @@ export async function serveActionBridge() {
           // An action that shows its own confirmation in this window skips the generic dialog.
           if (entry.effect !== "read" && !entry.confirmsInWindow && !await reviewActions([{ action: entry.name, description: entry.description, origin: location.origin, effect: entry.effect, arguments: request.args }], `Request from ${caller}`)) throw new Error("User declined; action not started.");
           seen.add(request.requestId);
-          const value = cloneData(await entry.execute(request.args, { requestId: request.requestId, callerOrigin: caller }));
+          const ps = request.profileSetup;
+          const profileSetup = ps && typeof ps === "object" && typeof ps.key === "string" && ps.key.length <= 512
+            && typeof ps.router === "string" && ps.router.length <= 512 ? { key: ps.key, router: ps.router, model: "" } : null;
+          const value = cloneData(await entry.execute(request.args, { requestId: request.requestId, callerOrigin: caller, profileSetup }));
           if (entry.outputSchema) validateData(entry.outputSchema, value, "result");
           port.postMessage({ id, ok: true, value });
         } finally { busy = false; }

@@ -22,13 +22,13 @@ Open `http://127.0.0.1:8080/` for ClaimCheck and `http://localhost:8081/` for th
 
 ### Bring your own key
 
-Open **AI model settings** and start with **Otari Connect**. For manual setup, enter an OpenAI-compatible provider key, base URL, and model. The router must support browser CORS. The default chat model is `alibaba/qwen3.8-flash`. Use an Otari profile for evidence search, which calls Otari’s search endpoint. Source reads use direct browser fetch and can be blocked by the source’s CORS policy.
+Open **AI model settings** and start with **Otari Connect**. For manual setup, enter an OpenAI-compatible provider key, base URL, and model. The router must support browser CORS. The default chat model is `alibaba/qwen3.8-flash`. Use an Otari profile for evidence search, which calls Otari’s search endpoint. Source reads try Otari fetch first when an Otari key is configured, then direct browser fetch, which can be blocked by the source’s CORS policy.
 
 Profiles are stored in the browser, scoped to each site origin. A tab-only setup uses session storage. The browser sends credentials to the configured provider for inference or search. Keys are kept out of peer requests, prompts, and published files. ClaimCheck funds no inference.
 
 ## Demo peer and consent
 
-1. Save the same Otari profile in **AI model settings** on ClaimCheck first and then on the demo peer. The caller uses its own router and key for inference. A separate ClaimCheck-origin frame reads the profile saved on ClaimCheck for evidence search. Browser storage policy can hide that profile from the frame, in which case search reports that the key is unavailable. The positive path in a live cross-site browser session is pending.
+1. Save your Otari profile in **AI model settings** on the demo peer. After you allow contacting ClaimCheck, the caller hands its BYOK setup to the ClaimCheck bridge frame over a MessageChannel (in-memory only, never stored) for evidence search, so browser storage partitioning cannot hide it.
 2. Enter a short claim in the demo chat, such as “Mars has two moons.” The consent card identifies ClaimCheck, shows its host, and previews the first 140 characters of the request. Review the preview and select **Allow**. **Always allow** remembers the decision for that host until reload. **Decline** skips the contact.
 3. ClaimCheck’s named network runs in the demo visitor’s browser and returns the briefing to the chat. The request contains the claim text and a per-call UUID. The tool instructions exclude chat history and personal details, and the runtime shares zero private-context fields. Enter only information you intend to send because the runtime forwards the full claim request. The bridge offers two read-only evidence actions.
 

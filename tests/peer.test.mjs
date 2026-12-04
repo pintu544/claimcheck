@@ -445,13 +445,12 @@ test("dispatch surfaces composition cycle, call budget and outbound allowlist er
   t.diagnostic(`${cycle} ${budget} ${denial.content}`);
 });
 
-test("there is no evidence search without a profile available in the bridge", async (t) => {
+test("caller profile handoff enables search when bridge storage is partitioned", async (t) => {
   const { engine, requests } = setup(t, demo, { savedBridgeProfile: false });
   engine.onConsent = async () => "allow";
   const { text } = await engine.runTurn(verificationMessage(claim));
-  assert.match(text, /^No check ran\. No AI provider key is configured\./);
-  assert.equal(requests.filter(({ url }) => url.endsWith("/search")).length, 0);
-  t.diagnostic("No check ran. No AI provider key is configured. Search requests: 0.");
+  assert.match(text, /^\{/, text);
+  assert.ok(requests.filter(({ url }) => url.endsWith("/search")).length > 0);
 });
 
 test("a peer request without an ID gets an unavailable marker in its briefing", async (t) => {

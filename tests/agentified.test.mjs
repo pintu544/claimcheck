@@ -249,7 +249,7 @@ test("network has five agents, separate checker defaults and closed links", asyn
   assert.deepEqual(front.tools, ["checker_a", "checker_b", "checker_c", "cross_examiner"]);
   assert.deepEqual(specialists.map((agent) => agent.name), front.tools);
   assert.deepEqual(specialists.slice(0, 3).map((agent) => agent.llm_config.model_name), [
-    "alibaba/qwen3.8-flash", "alibaba/qwen3.5-flash", "openai/gpt-4o-mini",
+    "alibaba/qwen3.8-flash", "deepseek/deepseek-v4-flash", "amazon/nova-lite",
   ]);
   for (const agent of config.tools) {
     assert.deepEqual(agent.function.parameters.required, ["request"]);
@@ -795,7 +795,7 @@ async function scriptedCheck(t, fixture, { sample = false, missing = false, allM
     assert.deepEqual(briefing.citations, [fixture.source_url, alternativeDepthUrl]);
     assert.deepEqual(briefing.verdicts.map(({ verdict }) => verdict), ["supported", "refuted", "refuted"]);
     assert.match(briefing.summary, /alibaba\/qwen3\.8-flash: supported.*10,935 m/);
-    assert.match(briefing.summary, /alibaba\/qwen3\.5-flash: refuted.*10,912 and 10,927 m/);
+    assert.match(briefing.summary, /deepseek\/deepseek-v4-flash: refuted.*10,912 and 10,927 m/);
   }
   if (briefing.outcome === "unverified") {
     assert.deepEqual(briefing.citations, []);

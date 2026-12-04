@@ -134,7 +134,7 @@ You are checker b. Look for independent research and methodological disagreement
 """,
             "tools": [],
             "llm_config": {
-                "model_name": "alibaba/qwen3.5-flash"
+                "model_name": "deepseek/deepseek-v4-flash"
             }
         },
         {
@@ -161,7 +161,7 @@ You are checker c. Look for independent corroboration, alternative explanations 
 """,
             "tools": [],
             "llm_config": {
-                "model_name": "openai/gpt-4o-mini"
+                "model_name": "amazon/nova-lite"
             }
         },
         {

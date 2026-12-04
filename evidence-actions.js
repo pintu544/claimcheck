@@ -28,11 +28,11 @@ function requestFailure(error, signal) {
   return "network request failed";
 }
 
-async function searchEvidence(args, { signal: actionSignal } = {}) {
+async function searchEvidence(args, { signal: actionSignal, profileSetup } = {}) {
   if (!validArgument(args, "query", 500)) return refusal("Enter a search query of 1–500 characters.");
-  let setup;
+  let setup = profileSetup?.key ? profileSetup : null;
   try {
-    setup = loadTabByokSetup();
+    setup = setup || loadTabByokSetup();
   } catch {
     return refusal("AI model settings are unavailable in this browser context. Open ClaimCheck directly to search.");
   }
@@ -85,12 +85,25 @@ function requestSignal(actionSignal) {
   return actionSignal ? AbortSignal.any([timeout, actionSignal]) : timeout;
 }
 
-async function fetchEvidence(args, { signal: actionSignal } = {}) {
+async function fetchEvidence(args, { signal: actionSignal, profileSetup } = {}) {
   const url = validArgument(args, "url", SOURCE_MAX_LENGTH) && parseSourceUrl(args.url);
   if (!url) return refusal("Use an absolute HTTP or HTTPS source URL without credentials.");
   if (typeof DOMParser !== "function") throw new Error("Source retrieval requires DOMParser.");
   const fail = (reason) => refusal(`Could not read ${url.host}: ${reason}. The page may not allow cross-origin reads.`);
   const signal = requestSignal(actionSignal);
+  let setup = profileSetup?.key ? profileSetup : null;
+  try { setup = setup || loadTabByokSetup(); } catch {}
+  if (setup?.key?.startsWith(OtariConnect.KEY_PREFIX)) {
+    const router = (setup.router || OtariConnect.routerFor(setup.key)).replace(/\/$/, "");
+    try {
+      const r = await fetch(router + "/fetch", { method: "POST", headers: { Authorization: `Bearer ${setup.key}`, "Content-Type": "application/json" }, body: JSON.stringify({ url: url.href }), signal, credentials: "omit", redirect: "error" });
+      if (r.ok) {
+        const payload = await r.json();
+        const text = String(payload?.text || payload?.content || payload?.markdown || "").replace(/\s+/g, " ").trim();
+        if (text) return { ok: true, url: url.href, title: String(payload?.title || "").slice(0, 500), text: text.slice(0, 8000), retrieved_at: new Date().toISOString(), usage: null, source: "otari" };
+      }
+    } catch {}
+  }
   let response;
   let html;
   try {
