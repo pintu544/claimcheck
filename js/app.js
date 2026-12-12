@@ -66,6 +66,33 @@ function validBriefing(value) {
     });
 }
 
+const mdText = (value) => String(value).replace(/\s+/g, " ").trim()
+  .replace(/([\\`*_\[\]<>#|])/g, "\\$1");
+
+export function briefingMarkdown(briefing) {
+  if (!validBriefing(briefing)) return null;
+  const lines = [
+    `# ClaimCheck briefing — ${mdText(briefing.outcome)}`,
+    "",
+    `**Claim:** ${mdText(briefing.claim_text)}`,
+    "",
+    mdText(briefing.summary),
+    "",
+    "## Checker verdicts",
+  ];
+  for (const { checker, model, verdict, evidence } of briefing.verdicts) {
+    lines.push(`- Checker ${checker.toUpperCase()} (${mdText(model)}): **${mdText(verdict)}**`);
+    for (const { source_url, quote, retrieved_at } of evidence) {
+      lines.push(`  - "${mdText(quote)}" — <${source_url}> (retrieved ${mdText(retrieved_at)})`);
+    }
+    if (!evidence.length) lines.push("  - No grounded evidence.");
+  }
+  lines.push("", "## Citations");
+  lines.push(...(briefing.citations.length ? briefing.citations.map((url) => `- <${url}>`) : ["- None."]));
+  lines.push("", `Generated ${mdText(briefing.generated_at)} by ClaimCheck. Outcome is validated against the checker verdicts and sources listed; unverified means no grounded evidence was found.`);
+  return lines.join("\n");
+}
+
 class ClaimCheckPage {
   #claim = null;
   #briefing = null;
@@ -117,6 +144,10 @@ class ClaimCheckPage {
     return { ok: true };
   }
 
+  briefingMarkdown() {
+    return this.#briefing ? briefingMarkdown(this.#briefing) : null;
+  }
+
   clear() {
     this.#claim = null;
     this.#briefing = null;
@@ -136,6 +167,15 @@ class ClaimCheckPage {
     const briefing = this.#briefing;
     element("verdict").textContent = briefing?.outcome ?? "No briefing yet.";
     element("summary").textContent = briefing?.summary ?? "";
+    element("checker-verdicts").textContent = briefing
+      ? briefing.verdicts.map(({ checker, model, verdict, evidence }) =>
+        `Checker ${checker.toUpperCase()} (${model}): ${verdict}`
+        + (evidence.length
+          ? evidence.map(({ source_url, quote }) => `\n  "${quote}" — ${source_url}`).join("")
+          : "\n  No grounded evidence.")).join("\n")
+      : "No checker verdicts yet.";
+    element("copy-briefing").disabled = !briefing;
+    element("copy-status").textContent = "";
     const citations = briefing?.citations;
     element("citations").textContent = citations?.join("\n") || "No citations yet.";
     element("tokens").textContent = briefing
@@ -171,4 +211,18 @@ element("claim-form").addEventListener("submit", (event) => {
 element("claim-form").addEventListener("reset", (event) => {
   event.preventDefault();
   App.page.clear();
+});
+
+element("copy-briefing").addEventListener("click", async () => {
+  const markdown = App.page.briefingMarkdown();
+  if (!markdown) {
+    element("copy-status").textContent = "No briefing to copy yet.";
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(markdown);
+    element("copy-status").textContent = "Briefing copied as Markdown.";
+  } catch {
+    element("copy-status").textContent = "Copy failed (clipboard unavailable or permission denied).";
+  }
 });

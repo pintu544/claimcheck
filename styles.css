@@ -48,7 +48,7 @@ h3 { font-size: 1rem; }
 .form-buttons button[type=reset] { background: white; color: #145246; }
 #claim-status:empty { margin: 0; }
 .about { margin-top: 2rem; }
-#citations, #tokens { white-space: pre-wrap; overflow-wrap: anywhere; }
+#citations, #tokens, #checker-verdicts { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 42rem) {
   .workspace { grid-template-columns: 1fr; }
 }
