@@ -2,7 +2,9 @@
 
 ClaimCheck is an agentic website for checking a claim supplied as text or a URL. Three checker agents independently gather evidence through Otari search and best-effort source retrieval. A cross-examiner compares their findings and produces a cited briefing that identifies consensus, disagreement, or a single-source result. Claims that cannot be grounded are marked **unverified**.
 
-The checker network defaults to three different models. A visitor’s global model override can make all three checks use the same model. The main page shows measured token use by model. Peer briefings mark token accounting unavailable because the peer bridge cannot access the page’s trace. Every actual check uses live inference and runs on the visitor’s provider account.
+Pick a sample such as “Mars has two moons.” or enter your own claim, then save it. Connect your own key in **AI model settings** (Otari Connect recommended) before asking the assistant for a cited briefing. ClaimCheck funds no inference, and your key never goes to peer sites.
+
+The checker network defaults to three different models. A visitor’s global model override can make all three checks use the same model. The main page shows measured token use by model. Peer briefings mark token accounting unavailable because the peer bridge cannot access the page’s trace.
 
 ## Sites
 

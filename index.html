@@ -12,12 +12,24 @@
 <main>
   <header class="intro">
     <h1>ClaimCheck</h1>
-    <p>Compare independent model assessments of a claim, with citations.</p>
+    <p>Three independent checker models gather cited evidence, and a cross-examiner shows whether the result is consensus, contested, single-source, or unverified.</p>
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li>Enter a claim or pick a sample, then select <strong>Save claim</strong>.</li>
+      <li>Connect your own key in <strong>AI model settings</strong> (Otari Connect recommended). ClaimCheck funds no inference, and your key never goes to peer sites.</li>
+      <li>Ask the assistant to check the claim and read the cited briefing.</li>
+    </ol>
   </header>
   <div class="workspace">
     <section class="panel" aria-labelledby="claim-heading">
       <h2 id="claim-heading">Submit a claim</h2>
       <form id="claim-form" novalidate>
+        <p id="sample-claims-label">Try a sample</p>
+        <div id="sample-claims" class="sample-claims" role="group" aria-labelledby="sample-claims-label">
+          <button type="button" class="sample-claim" data-claim="Mars has two moons.">Mars has two moons.</button>
+          <button type="button" class="sample-claim" data-claim="Apollo 11 landed on the Moon in 1969.">Apollo 11 landed on the Moon in 1969.</button>
+          <button type="button" class="sample-claim" data-claim="Challenger Deep is exactly 10,935 m deep.">Challenger Deep is exactly 10,935 m deep.</button>
+        </div>
         <label for="claim">Claim text or URL</label>
         <textarea id="claim" rows="5" required maxlength="4000"></textarea>
         <label for="source-url">Source URL <small>(optional)</small></label>
@@ -42,7 +54,8 @@
   <section class="about" aria-labelledby="about-heading">
     <h2 id="about-heading">About ClaimCheck</h2>
     <p id="purpose">ClaimCheck is designed to compare independent model verdicts and show their evidence.</p>
-    <p id="limits">Live evidence checks use your configured provider. ClaimCheck has no accounts, check history, scheduled checks, or peer verification.</p>
+    <p id="limits">Peer sites can call ClaimCheck only after the visitor approves a consent card. ClaimCheck shares no private context and has no accounts, check history, or scheduled checks.</p>
+    <p><a href="https://claimcheck-demo-peer.vercel.app">Try the demo peer</a></p>
   </section>
 
 <section id="assistant" class="assistant" aria-labelledby="assistant-heading">

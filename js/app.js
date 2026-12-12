@@ -151,6 +151,14 @@ export class App {
   static page = new ClaimCheckPage();
 }
 
+element("sample-claims").addEventListener("click", (event) => {
+  const button = event.target?.closest?.("button.sample-claim[data-claim]");
+  if (!button) return;
+  const claim = element("claim");
+  claim.value = button.dataset.claim;
+  claim.focus();
+});
+
 element("claim-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const result = App.page.submitClaim({

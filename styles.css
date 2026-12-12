@@ -12,8 +12,27 @@ main { width: min(72rem, calc(100% - 2rem)); margin: auto; padding: 3rem 0; }
 h1 { font-size: clamp(2.5rem, 6vw, 4rem); letter-spacing: -.05em; margin: 0; }
 h2 { font-size: 1.35rem; margin-top: 0; }
 h3 { font-size: 1rem; }
+.intro p { max-inline-size: 75ch; margin-block: .5rem .75rem; }
+.intro h2 { font-size: 1rem; margin-block-end: .35rem; }
+.steps { margin-block: 0; padding-inline-start: 1.5rem; line-height: 1.45; }
+.steps li + li { margin-block-start: .25rem; }
 .workspace { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .panel { background: white; border: 1px solid #cbd8d3; border-radius: .75rem; padding: 1.5rem; }
+#sample-claims-label { margin: 0 0 .35rem; font-weight: 600; }
+.sample-claims { display: flex; flex-wrap: wrap; gap: .5rem; }
+.sample-claim {
+  font: inherit;
+  min-block-size: 3rem;
+  padding: .35rem .75rem;
+  border: 1px solid #145246;
+  border-radius: 1.5rem;
+  color: #145246;
+  background: #eef5f0;
+  cursor: pointer;
+}
+.sample-claim:hover { background: #e0eee5; }
+.sample-claim:active { background: #cbd8d3; }
+.sample-claim:focus-visible { outline: 2px solid #145246; outline-offset: 2px; }
 #claim-form label { display: block; font-weight: 600; margin: .75rem 0 .35rem; }
 #claim-form textarea, #source-url {
   width: 100%;
