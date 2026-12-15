@@ -10,7 +10,7 @@ The checker network defaults to three different models. A visitor’s global mod
 
 ## Sites
 
-- ClaimCheck is live at <https://claimcheck-khaki.vercel.app> and the demo peer at <https://claimcheck-demo-peer.vercel.app>, both on Vercel (static, HTTPS).
+- ClaimCheck is live at <https://getclaimcheck.tech> and the demo peer at <https://claimcheck-demo-peer.vercel.app>, both on Vercel (static, HTTPS).
 - Source repository [pintu544/claimcheck](https://github.com/pintu544/claimcheck).
 
 ## Run locally
@@ -38,7 +38,7 @@ Profiles are stored in the browser, scoped to each site origin. A tab-only setup
 
 ### Production and loopback routing
 
-The checkout points the demo at the live ClaimCheck network (`https://claimcheck-khaki.vercel.app/claimcheck`). Both the hosted demo and a local copy target it by default. The exact loopback origins stay allow-listed. To restore a fully local setup from the production-wired checkout, run these commands from the repository root, then start both local servers as shown above.
+The checkout points the demo at the live ClaimCheck network (`https://getclaimcheck.tech/claimcheck`). Both the hosted demo and a local copy target it by default. The exact loopback origins stay allow-listed. To restore a fully local setup from the production-wired checkout, run these commands from the repository root, then start both local servers as shown above.
 
 ```sh
 sed -i -E 's|https://[^/" ]+/claimcheck|http://127.0.0.1:8080/claimcheck|g' demo-peer/demo-peer.hocon
