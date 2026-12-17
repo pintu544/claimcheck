@@ -51,7 +51,7 @@ The bundle targets the **Worldwide Agentic Web MVP Profile 0.3, 18 Nov 2026**, a
 
 The seven §6 checks cover HTTPS publication, browser startup with the default model configuration and BYOK, internal delegation plus grounded site actions, a named second-origin network after consent, caller key and router isolation, private-context isolation, and visible refusals for invalid networks, cycles, budget exhaustion, and denied origins. The scripted suites exercise the network behavior and peer boundaries. Production HTTPS/CORS and live browser/provider behavior require separate verification.
 
-Run the credential-free checks with Node.js 24.
+Run the credential-free checks with Node.js 22 or newer (verified on Node.js 24).
 
 ```sh
 node ../upstream/skills/agentify-website/scripts/build_network.mjs claimcheck.hocon --manifest agent-manifest.json --check

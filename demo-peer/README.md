@@ -7,9 +7,10 @@ node ../upstream/skills/agentify-website/scripts/serve_site.mjs . --port 8080 --
 node ../upstream/skills/agentify-website/scripts/serve_site.mjs demo-peer --port 8081 --open-as localhost
 ```
 
-Save your key in **AI model settings** at `http://127.0.0.1:8080/` first so the
-ClaimCheck-origin bridge can search. Save the same key on the demo at
-`http://localhost:8081/` for model calls. Enter a claim and approve the ClaimCheck
+Save your key in **AI model settings** on the demo at `http://localhost:8081/`.
+After you allow contacting ClaimCheck, the demo hands that setup to the
+ClaimCheck bridge frame in memory only, so the bridge can search even when
+browser storage is partitioned. Enter a claim and approve the ClaimCheck
 consent card. The demo sends the claim and its generated UUID and presents the
 cited briefing in chat. Closing or reloading the page clears any **Always allow**
 decision.
