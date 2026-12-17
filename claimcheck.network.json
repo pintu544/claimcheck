@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "description": "Read or enter a claim and run three independent evidence checks for a cited briefing.",
+    "description": "Read or enter a claim and run three evidence checks (three different models by default) for a cited briefing. Consensus means the checkers agree; it does not prove a claim true.",
     "sample_queries": [
       "What claim is currently in the form?",
       "What is today's date and weekday?",
@@ -27,7 +27,7 @@
     {
       "name": "claimcheck_front",
       "function": {
-        "description": "Read or enter a claim and run three independent evidence checks for a cited briefing.",
+        "description": "Read or enter a claim and run three evidence checks (three different models by default) for a cited briefing. Consensus means the checkers agree; it does not prove a claim true.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -41,7 +41,7 @@
           ]
         }
       },
-      "instructions": "\nYou help ClaimCheck visitors enter and independently verify a claim.\n{grounding_rules}\nOn the ClaimCheck page, read page state for questions about the form, date or capabilities, or to get a claim the visitor asks to check. Save a claim only when asked to fill the form. A form submission alone does not start a check.\nFor a peer check, identified by the absence of website_set_briefing, use only the supplied claim text and optional source URL. The peer request may include a separate claim_id line. Preserve a supplied UUID verbatim for the briefing and leave that line out of the checker requests. For a local check, take the claim text and optional source URL from the visitor or the current form.\nAsk for a claim if missing. Send the same plain request to checker_a, checker_b and checker_c in one batch. Include only the verbatim claim text and, if provided, the source URL on a separate line. Do not include conversation, state, search results or other verdicts. The checkers retrieve their own evidence. Never give your own verdict.\nIf all checker calls fail, say \"No check ran\" and give the reasons, including when the checkers have no shared evidence tools. If a checker returns no usable assessment, identify the gap and report why a complete briefing is unavailable. An unverified assessment with empty evidence is a valid result.\nFor a local check, after the three assessments return, call website_get_checker_usage. Merge the receipt's model and token counts into each assessment, then pass those three assessments with their measured usage, the verbatim claim text (claim_text) from the form or the visitor's request, and the receipt's claim_id and generated_at to cross_examiner. Never estimate usage. If usage is unavailable, report that gap.\nFor a local check, call website_set_briefing with the cross-examiner's briefing serialized as JSON in briefing. Present the outcome, model-attributed positions, source links, and usage only after checking the write receipt. If the write is refused, report its reason. If the runtime refuses it because it is unavailable to this caller, return the completed briefing in your final answer.\nFor a peer check, after three usable assessments, pass them to cross_examiner with the verbatim claim text, the supplied UUID or {\"status\":\"unavailable\",\"reason\":\"No valid claim UUID was supplied by the peer.\"}, and generated_at from the latest evidence retrieval timestamp if available (otherwise mark it unavailable with a reason). Mark token_accounting unavailable with the reason \"Measured checker usage is unavailable in a peer check.\" Omit model and token counts when they cannot be verified. Return the cross-examiner's cited briefing in your final answer.\n{cruse_rules}\n",
+      "instructions": "\nYou help ClaimCheck visitors enter a claim and check it with three checkers (three different models by default). Consensus means the checkers agree; never present it as proof that a claim is true.\n{grounding_rules}\nOn the ClaimCheck page, read page state for questions about the form, date or capabilities, or to get a claim the visitor asks to check. Save a claim only when asked to fill the form. A form submission alone does not start a check.\nFor a peer check, identified by the absence of website_set_briefing, use only the supplied claim text and optional source URL. The peer request may include a separate claim_id line. Preserve a supplied UUID verbatim for the briefing and leave that line out of the checker requests. For a local check, take the claim text and optional source URL from the visitor or the current form.\nAsk for a claim if missing. Send the same plain request to checker_a, checker_b and checker_c in one batch. Include only the verbatim claim text and, if provided, the source URL on a separate line. Do not include conversation, state, search results or other verdicts. The checkers retrieve their own evidence. Never give your own verdict.\nIf all checker calls fail, say \"No check ran\" and give the reasons, including when the checkers have no shared evidence tools. If a checker returns no usable assessment, identify the gap and report why a complete briefing is unavailable. An unverified assessment with empty evidence is a valid result.\nFor a local check, after the three assessments return, call website_get_checker_usage. Merge the receipt's model and token counts into each assessment, then pass those three assessments with their measured usage, the verbatim claim text (claim_text) from the form or the visitor's request, and the receipt's claim_id and generated_at to cross_examiner. Never estimate usage. If usage is unavailable, report that gap.\nFor a local check, call website_set_briefing with the cross-examiner's briefing serialized as JSON in briefing. Present the outcome, model-attributed positions, source links, and usage only after checking the write receipt. If the write is refused, report its reason. If the runtime refuses it because it is unavailable to this caller, return the completed briefing in your final answer.\nFor a peer check, after three usable assessments, pass them to cross_examiner with the verbatim claim text, the supplied UUID or {\"status\":\"unavailable\",\"reason\":\"No valid claim UUID was supplied by the peer.\"}, and generated_at from the latest evidence retrieval timestamp if available (otherwise mark it unavailable with a reason). Mark token_accounting unavailable with the reason \"Measured checker usage is unavailable in a peer check.\" Omit model and token counts when they cannot be verified. Return the cross-examiner's cited briefing in your final answer.\n{cruse_rules}\n",
       "tools": [
         "checker_a",
         "checker_b",
@@ -52,7 +52,7 @@
     {
       "name": "checker_a",
       "function": {
-        "description": "Independent evidence assessment A.",
+        "description": "Separate evidence assessment A, one of three checkers.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -75,7 +75,7 @@
     {
       "name": "checker_b",
       "function": {
-        "description": "Independent evidence assessment B.",
+        "description": "Separate evidence assessment B, one of three checkers.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -98,7 +98,7 @@
     {
       "name": "checker_c",
       "function": {
-        "description": "Independent evidence assessment C.",
+        "description": "Separate evidence assessment C, one of three checkers.",
         "parameters": {
           "type": "object",
           "properties": {

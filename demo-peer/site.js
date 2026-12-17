@@ -13,7 +13,7 @@ async function start() {
     const streamTurn = engine.streamTurn.bind(engine);
     engine.streamTurn = (text, options) => streamTurn(verificationMessage(text), options);
     const greeting = document.querySelector("#ns-msgs .ns-msg.bot");
-    if (greeting) greeting.textContent = "I can ask ClaimCheck to verify a claim.";
+    if (greeting) greeting.textContent = "I can ask ClaimCheck to check a claim. Consensus means its checkers agree, not that a claim is proven true.";
     status.textContent = "Save your key in AI model settings on this page before running a check.";
   } catch (error) {
     status.textContent = "The assistant could not load.";

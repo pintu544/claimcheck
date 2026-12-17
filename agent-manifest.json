@@ -5,7 +5,7 @@
       "name": "claimcheck",
       "front_man": "claimcheck_front",
       "hocon": "./claimcheck.network.json",
-      "description": "Read or enter a claim and run three independent evidence checks for a cited briefing.",
+      "description": "Read or enter a claim and run three evidence checks (three different models by default) for a cited briefing. Consensus means the checkers agree; it does not prove a claim true.",
       "tags": [
         "agentified-website"
       ],

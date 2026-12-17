@@ -89,7 +89,7 @@ export function briefingMarkdown(briefing) {
   }
   lines.push("", "## Citations");
   lines.push(...(briefing.citations.length ? briefing.citations.map((url) => `- <${url}>`) : ["- None."]));
-  lines.push("", `Generated ${mdText(briefing.generated_at)} by ClaimCheck. Outcome is validated against the checker verdicts and sources listed; unverified means no grounded evidence was found.`);
+  lines.push("", `Generated ${mdText(briefing.generated_at)} by ClaimCheck. Outcome is validated against the checker verdicts and sources listed; consensus means the checkers agreed and does not prove the claim true; unverified means no grounded evidence was found.`);
   return lines.join("\n");
 }
 

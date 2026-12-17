@@ -1,7 +1,7 @@
 # ClaimCheck assistant. Build and validate with the agentify-website skill.
 {
     "metadata": {
-        "description": "Read or enter a claim and run three independent evidence checks for a cited briefing.",
+        "description": "Read or enter a claim and run three evidence checks (three different models by default) for a cited briefing. Consensus means the checkers agree; it does not prove a claim true.",
         "sample_queries": [
             "What claim is currently in the form?",
             "What is today's date and weekday?",
@@ -50,7 +50,7 @@ Do not ask the visitor to confirm an irreversible action, in chat or with a conf
         {
             "name": "claimcheck_front",
             "function": {
-                "description": "Read or enter a claim and run three independent evidence checks for a cited briefing.",
+                "description": "Read or enter a claim and run three evidence checks (three different models by default) for a cited briefing. Consensus means the checkers agree; it does not prove a claim true.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -65,7 +65,7 @@ Do not ask the visitor to confirm an irreversible action, in chat or with a conf
                 }
             },
             "instructions": """
-You help ClaimCheck visitors enter and independently verify a claim.
+You help ClaimCheck visitors enter a claim and check it with three checkers (three different models by default). Consensus means the checkers agree; never present it as proof that a claim is true.
 {grounding_rules}
 On the ClaimCheck page, read page state for questions about the form, date or capabilities, or to get a claim the visitor asks to check. Save a claim only when asked to fill the form. A form submission alone does not start a check.
 For a peer check, identified by the absence of website_set_briefing, use only the supplied claim text and optional source URL. The peer request may include a separate claim_id line. Preserve a supplied UUID verbatim for the briefing and leave that line out of the checker requests. For a local check, take the claim text and optional source URL from the visitor or the current form.
@@ -86,7 +86,7 @@ For a peer check, after three usable assessments, pass them to cross_examiner wi
         {
             "name": "checker_a",
             "function": {
-                "description": "Independent evidence assessment A.",
+                "description": "Separate evidence assessment A, one of three checkers.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -113,7 +113,7 @@ You are checker a. Look for primary or official records and competing primary ac
         {
             "name": "checker_b",
             "function": {
-                "description": "Independent evidence assessment B.",
+                "description": "Separate evidence assessment B, one of three checkers.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -140,7 +140,7 @@ You are checker b. Look for independent research and methodological disagreement
         {
             "name": "checker_c",
             "function": {
-                "description": "Independent evidence assessment C.",
+                "description": "Separate evidence assessment C, one of three checkers.",
                 "parameters": {
                     "type": "object",
                     "properties": {

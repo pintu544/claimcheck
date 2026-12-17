@@ -5,7 +5,7 @@
       "name": "demo-peer",
       "front_man": "demo_front",
       "hocon": "./demo-peer.network.json",
-      "description": "Ask ClaimCheck to verify a claim.",
+      "description": "Ask ClaimCheck to check a claim. Consensus means its checkers agree; it does not prove a claim true.",
       "sample_queries": [
         "Mars has two moons."
       ]

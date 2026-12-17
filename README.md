@@ -1,6 +1,6 @@
 # ClaimCheck
 
-ClaimCheck is an agentic website for checking a claim supplied as text or a URL. Three checker agents independently gather evidence through Otari search and best-effort source retrieval. A cross-examiner compares their findings and produces a cited briefing that identifies consensus, disagreement, or a single-source result. Claims that cannot be grounded are marked **unverified**.
+ClaimCheck is an agentic website for checking a claim supplied as text or a URL. Three checker agents — three different models by default — separately gather evidence through Otari search and best-effort source retrieval. A cross-examiner compares their findings and produces a cited briefing that identifies consensus, disagreement, or a single-source result. Consensus means the checkers agree; it does not prove a claim true. Claims that cannot be grounded are marked **unverified**.
 
 The briefing panel shows each checker's verdict with its quoted evidence (or "No grounded evidence"), and **Copy briefing (Markdown)** exports the full cited briefing with untrusted text escaped.
 
