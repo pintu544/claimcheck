@@ -15,6 +15,10 @@ const TAB_KEY_ITEM = "nsweb-byok-tab-key";
 const LOOSE_KEY_ITEM = "nsweb-byok-key";
 const TAB_ROUTER_ITEM = "nsweb-byok-router";
 const TAB_MODEL_ITEM = "nsweb-byok-model";
+// Set only when the visitor applies a setup with "Save and start" in AI model
+// settings. A saved profile, a loose key, or a key saved by a Connect sign-in
+// is not an opt-in: a publisher-funded site keeps its funded default.
+const TAB_EXPLICIT_ITEM = "nsweb-byok-explicit";
 const VERSION = 1;
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 180; // 180 days
 const COOKIE_VALUE_LIMIT = 3800;
@@ -84,12 +88,25 @@ export function guessByokProfileName({ router, model } = {}) {
   return model || "LLM setup";
 }
 
-export function resolveByokRouter(router) {
+export function resolveByokRouter(router, key = "") {
   const value = String(router || "").trim();
   if (!value) return "";
   if (value.startsWith("/") && typeof location !== "undefined") {
     try { return new URL(value, location.origin).toString().replace(/\/$/, ""); } catch {}
   }
+  // otari.ai serves the dashboard/OAuth, not the API: a saved Provider URL of
+  // https://otari.ai/api/v1 fails with wrong_host. Migrate it to the API host
+  // (EU keys to the EU gateway, which the US gateway refuses with HTTP 421).
+  try {
+    const url = new URL(value);
+    const path = url.pathname.replace(/\/$/, "");
+    if ((url.hostname === "otari.ai" || url.hostname === "www.otari.ai")
+      && (path === "" || path === "/api/v1")) {
+      return String(key || "").trim().startsWith("otk_v1_eu_")
+        ? "https://eu.api.otari.ai/api/v1"
+        : "https://api.otari.ai/api/v1";
+    }
+  } catch {}
   return value;
 }
 
@@ -115,7 +132,7 @@ export function canUseByokCookie() {
 // Keep the key, router and model of the setup applied in this tab. Router and
 // model are stored even when empty, so the tab never takes them from another
 // setup. A null setup clears the tab's copy, and the saved profile applies again.
-export function saveTabByokSetup(setup) {
+export function saveTabByokSetup(setup, { explicit = true } = {}) {
   clearTabByokSetup();
   if (!setup) return;
   try {
@@ -126,6 +143,7 @@ export function saveTabByokSetup(setup) {
       sessionStorage.setItem(LOOSE_KEY_ITEM, setup.key);
     }
     sessionStorage.setItem(TAB_MODEL_ITEM, setup.model || "");
+    if (explicit) sessionStorage.setItem(TAB_EXPLICIT_ITEM, "1");
     // Written last, because it marks the setup as complete.
     sessionStorage.setItem(TAB_ROUTER_ITEM, setup.router || "");
   } catch {
@@ -137,7 +155,7 @@ export function saveTabByokSetup(setup) {
 // Remove this tab's applied setup and any loose key.
 function clearTabByokSetup() {
   // Each item separately, so one failure does not keep the others.
-  for (const name of [TAB_ROUTER_ITEM, TAB_MODEL_ITEM, TAB_KEY_ITEM, LOOSE_KEY_ITEM]) {
+  for (const name of [TAB_ROUTER_ITEM, TAB_MODEL_ITEM, TAB_KEY_ITEM, LOOSE_KEY_ITEM, TAB_EXPLICIT_ITEM]) {
     try { sessionStorage.removeItem(name); } catch {}
   }
 }
@@ -151,19 +169,25 @@ export function loadTabByokSetup(savedProfile = getSelectedByokProfile()) {
   let router = null;
   let model = "";
   let looseKey = "";
+  let explicit = false;
   try {
     key = sessionStorage.getItem(TAB_KEY_ITEM) || "";
     router = sessionStorage.getItem(TAB_ROUTER_ITEM);
     model = sessionStorage.getItem(TAB_MODEL_ITEM) || "";
     looseKey = sessionStorage.getItem(LOOSE_KEY_ITEM) || "";
+    explicit = sessionStorage.getItem(TAB_EXPLICIT_ITEM) === "1";
   } catch {}
   // The router item marks a setup applied in this tab, even when it is empty.
-  if (router !== null) return { key, router: resolveByokRouter(router), model };
-  if (looseKey) return { key: looseKey, router: "", model: "" };
+  // `explicit` is true only for a "Save and start" opt-in in AI model settings;
+  // setups saved before that marker existed, Connect sign-ins, loose keys and
+  // saved profiles are not opt-ins, so a funded default stays the default.
+  if (router !== null) return { key, router: resolveByokRouter(router, key), model, explicit };
+  if (looseKey) return { key: looseKey, router: "", model: "", explicit: false };
   return {
     key: savedProfile?.key || "",
-    router: resolveByokRouter(savedProfile?.router || ""),
+    router: resolveByokRouter(savedProfile?.router || "", savedProfile?.key || ""),
     model: savedProfile?.model || "",
+    explicit: false,
   };
 }
 
@@ -222,7 +246,7 @@ function normalizeProfile(raw) {
   const id = String(raw.id || "").trim() || newProfileId();
   const key = String(raw.key || "");
   const model = normalizeModelName(raw.model);
-  const router = String(raw.router || "").trim();
+  const router = resolveByokRouter(raw.router, key);
   const runner = !!raw.runner;
   const name = String(raw.name || guessByokProfileName({ router, model })).trim().slice(0, 80);
   if (!key && !model && !router) return null;

@@ -1,0 +1,9 @@
+Category,Item,Status,Evidence,Owner
+UI/mobile,"Mobile chat height min(560px,75vh)",done,styles.css; live 200,Muse
+Security,Private/loopback source URLs blocked; bounded 512KB read; index headers,done,source-url.js + evidence-actions.js; live CSP frame-ancestors self,Muse
+Tests,Full suite incl SSRF test update,done,31/31 pass,Muse
+Deploy/live,Personal Vercel deploy,done,getclaimcheck.tech 200; title/meta live,Muse
+README/metadata,Meta description/OG added; repo metadata,done,gh desc/home/6 topics,Muse
+Demo/pack,Briefing claim-text match + markdown URL normalization,done,site-actions.js + app.js href,Muse
+Pintu gates,Devpost registration verify (Jio email) + Otari voucher/expiry,pending,Plan unapproved; nothing filed,Pintu
+Pintu gates,Own-voice video <2min + screenshots + PC conformance + file go (due 11Jan 21:30),pending,Nothing submitted,Pintu

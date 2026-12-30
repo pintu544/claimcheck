@@ -22,7 +22,7 @@ export class StubElement {
     this.handlers = {};
     this.dataset = {};
     this.style = {};
-    this.textContent = "";
+    this._text = "";
     this.value = "";
     this.hidden = false;
     this.disabled = false;
@@ -30,6 +30,27 @@ export class StubElement {
     this.validationMessage = "";
     this.elements = {};
     this.provided = new Map();
+  }
+
+  /**
+   * Read text as a browser does: own text plus every descendant's, in order.
+   *
+   * :return: The aggregated text.
+   */
+  get textContent() {
+    return this._text + this.children
+      .map((child) => (child instanceof StubElement ? child.textContent : String(child)))
+      .join("");
+  }
+
+  /**
+   * Set text as a browser does: replace all children with the one text.
+   *
+   * :param value: The new text.
+   */
+  set textContent(value) {
+    this._text = String(value);
+    this.children = [];
   }
 
   /**

@@ -3,71 +3,101 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ClaimCheck</title>
+  <title>ClaimCheck — paste a claim, 3 AIs check it</title>
+  <meta name="description" content="Paste a claim. Three checker agents gather cited evidence and show where they agree or disagree. Consensus is agreement, not proof.">
+  <meta property="og:title" content="ClaimCheck">
+  <meta property="og:description" content="Three checkers, cited evidence, and disagreement shown — never 'proven true'.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://getclaimcheck.tech/">
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./js/app.js"></script>
   <script type="module" src="./site.js"></script>
 </head>
 <body>
+<a class="skip" href="#claim-heading">Skip to claim form</a>
 <main>
-  <header class="intro">
-    <h1>ClaimCheck</h1>
-    <p>Three checkers — three different models by default — gather cited evidence, and a cross-examiner shows whether the checkers reach consensus or the result is contested, single-source, or unverified. Consensus means the checkers agree; it does not prove a claim true.</p>
-    <h2>How it works</h2>
-    <ol class="steps">
-      <li>Enter a claim or pick a sample, then select <strong>Save claim</strong>.</li>
-      <li>Connect your own key in <strong>AI model settings</strong> (Otari Connect recommended). ClaimCheck funds no inference, and your key never goes to peer sites.</li>
-      <li>Ask the assistant to check the claim and read the cited briefing.</li>
-    </ol>
-  </header>
+  <nav class="topbar" aria-label="ClaimCheck">
+    <span class="wordmark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>ClaimCheck</span>
+    <span class="topbar-note">Consensus ≠ proof</span>
+    <button type="button" id="sample-toggle" class="topbar-link" aria-expanded="false" aria-controls="sample-result">Sample result</button>
+  </nav>
+
   <div class="workspace">
-    <section class="panel" aria-labelledby="claim-heading">
-      <h2 id="claim-heading">Submit a claim</h2>
+    <section class="panel intake" aria-labelledby="claim-heading">
+      <h1 id="claim-heading">Paste a claim.<br>3 AIs check it.<br><span class="hl">See where they disagree.</span></h1>
       <form id="claim-form" novalidate>
-        <p id="sample-claims-label">Try a sample</p>
+        <p id="sample-claims-label">Try one</p>
         <div id="sample-claims" class="sample-claims" role="group" aria-labelledby="sample-claims-label">
-          <button type="button" class="sample-claim" data-claim="Mars has two moons.">Mars has two moons.</button>
-          <button type="button" class="sample-claim" data-claim="Apollo 11 landed on the Moon in 1969.">Apollo 11 landed on the Moon in 1969.</button>
-          <button type="button" class="sample-claim" data-claim="Challenger Deep is exactly 10,935 m deep.">Challenger Deep is exactly 10,935 m deep.</button>
+          <button type="button" class="sample-claim" data-claim="Mars has two moons.">Mars has two moons</button>
+          <button type="button" class="sample-claim" data-claim="Apollo 11 landed on the Moon in 1969.">Apollo 11 landed in 1969</button>
+          <button type="button" class="sample-claim" data-claim="Challenger Deep is exactly 10,935 m deep.">Challenger Deep is exactly 10,935 m</button>
         </div>
         <label for="claim">Claim text or URL</label>
-        <textarea id="claim" rows="5" required maxlength="4000"></textarea>
-        <label for="source-url">Source URL <small>(optional)</small></label>
-        <input id="source-url" type="url" maxlength="2000">
+        <textarea id="claim" rows="3" required maxlength="4000" placeholder="Paste the claim here"></textarea>
+        <details class="source-details">
+          <summary>Add a source URL</summary>
+          <label for="source-url">Source URL <small>(optional)</small></label>
+          <input id="source-url" type="url" maxlength="2000" placeholder="https://…">
+        </details>
         <div class="form-buttons">
-          <button type="submit">Save claim</button>
+          <button type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Save claim</button>
           <button type="reset">Clear</button>
         </div>
         <p id="claim-status" role="status"></p>
       </form>
+      <ol class="steps" aria-label="How it works">
+        <li><strong>1</strong> Save the claim</li>
+        <li><strong>2</strong> Ask the assistant to check — no key needed</li>
+        <li><strong>3</strong> Read the cited briefing</li>
+      </ol>
     </section>
-    <section class="panel" aria-labelledby="briefing-heading">
+
+    <section class="panel briefing" aria-labelledby="briefing-heading">
       <h2 id="briefing-heading">Briefing</h2>
-      <p id="verdict" role="status">No briefing yet.</p>
+      <p class="verdict-row"><span id="verdict" class="verdict-badge" role="status">No briefing yet.</span></p>
+      <p id="verdict-why" class="verdict-why"></p>
       <p id="summary"></p>
-      <h3>Checker verdicts</h3>
-      <div id="checker-verdicts">No checker verdicts yet.</div>
-      <h3>Citations</h3>
-      <div id="citations">No citations yet.</div>
-      <h3>Per-model token accounting</h3>
-      <div id="tokens">No token usage yet.</div>
-      <div class="form-buttons">
+      <ul id="checker-progress" class="checker-progress" aria-live="polite" aria-label="Checker progress"></ul>
+      <div id="verdicts-block" hidden>
+        <h3>Checker verdicts</h3>
+        <div id="checker-verdicts">No checker verdicts yet.</div>
+      </div>
+      <div id="citations-block" hidden>
+        <h3>Citations</h3>
+        <div id="citations">No citations yet.</div>
+      </div>
+      <details id="tokens-block" class="tokens-details" hidden>
+        <summary>Per-model token accounting</summary>
+        <div id="tokens">No token usage yet.</div>
+      </details>
+      <div class="form-buttons copy-row">
         <button type="button" id="copy-briefing" disabled>Copy briefing (Markdown)</button>
       </div>
       <p id="copy-status" role="status"></p>
+      <p class="trust-line">Agreement is shown as consensus — never as proof. Read the citations.</p>
     </section>
   </div>
-  <section class="about" aria-labelledby="about-heading">
-    <h2 id="about-heading">About ClaimCheck</h2>
-    <p id="purpose">ClaimCheck is designed to compare the three checkers' verdicts — three different models by default, unless a visitor's model override changes that — and show their evidence. Agreement is reported as consensus of the checkers, never as proof that a claim is true.</p>
-    <p id="limits">Peer sites can call ClaimCheck only after the visitor approves a consent card. ClaimCheck shares no private context and has no accounts, check history, or scheduled checks.</p>
-    <p><a href="https://claimcheck-demo-peer.vercel.app">Try the demo peer</a></p>
+
+  <section class="panel sample" id="sample-result" aria-labelledby="sample-heading" hidden>
+    <h2 id="sample-heading">Sample result <span class="sample-tag">no key needed</span></h2>
+    <p class="sample-note">Illustrative example in the exact format a live check returns, from the public sources quoted below (retrieved 25 December 2026). Not a live check.</p>
+    <div id="sample-briefing"></div>
   </section>
+
+  <details class="about-details">
+    <summary>About ClaimCheck</summary>
+    <section class="about" aria-labelledby="about-heading">
+      <h2 id="about-heading" class="visually-hidden">About ClaimCheck</h2>
+      <p id="purpose">ClaimCheck is designed to compare the three checkers' verdicts — three different models by default, unless a visitor's model override changes that — and show their evidence. Agreement is reported as consensus of the checkers, never as proof that a claim is true.</p>
+      <p id="limits">Peer sites can call ClaimCheck only after the visitor approves a consent card. ClaimCheck shares no private context and has no accounts, check history, or scheduled checks.</p>
+      <p><a href="https://claimcheck-demo-peer.vercel.app">Try the demo peer</a></p>
+    </section>
+  </details>
 
 <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
   <h2 id="assistant-heading">Ask ClaimCheck</h2>
   <p>Ask the assistant to check the current claim, or give it a claim in chat.</p>
-  <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below.</p>
+  <p class="assistant-note">No key needed: ClaimCheck funds inference (Nebius) and evidence search for this check, within hourly limits. Nebius is the default even if you have a saved key; your own provider is used only after you choose it with “Save and start” in AI model settings.</p>
   <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
   <div id="agent-app">
     <div data-ns-slot="header"></div>

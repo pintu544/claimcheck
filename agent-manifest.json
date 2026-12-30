@@ -19,8 +19,9 @@
     }
   ],
   "llm_router": {
-    "base_url": "https://api.otari.ai/api/v1",
+    "base_url": "https://getclaimcheck.tech/byok/v1",
     "mock": false,
+    "publisher_funded": true,
     "byok_router": "https://api.otari.ai/api/v1"
   },
   "allowed_peers": [],

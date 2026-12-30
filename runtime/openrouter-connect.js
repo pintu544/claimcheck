@@ -353,7 +353,9 @@ export class OpenRouterConnect {
       runner: false,
     };
     const saved = upsertByokProfile(draft, { select: true }).profile;
-    saveTabByokSetup(saved);
+    // Saving a connected key is not an opt-in: a publisher-funded site
+    // keeps its funded default until "Save and start" in AI model settings.
+    saveTabByokSetup(saved, { explicit: false });
     return saved;
   }
 

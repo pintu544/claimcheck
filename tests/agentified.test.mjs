@@ -241,28 +241,31 @@ class AgentifiedSiteTest {
 
 }
 
-test("network has five agents, separate checker defaults and closed links", async () => {
+test("network has five agents plus website toolbox, separate checker defaults and closed links", async () => {
   const { config, manifest, network } = await AgentifiedSiteTest.load();
   assert.deepEqual(validateNetwork(network).errors, []);
   assert.equal(network.findFrontMan(), "claimcheck_front");
-  const [front, ...specialists] = config.tools;
-  assert.deepEqual(front.tools, ["checker_a", "checker_b", "checker_c", "cross_examiner"]);
-  assert.deepEqual(specialists.map((agent) => agent.name), front.tools);
+  const [front, ...rest] = config.tools;
+  const specialists = rest.slice(0, 4);
+  assert.deepEqual(front.tools, ["checker_a", "checker_b", "checker_c", "cross_examiner",
+    "website_get_claimcheck_state", "website_submit_claim", "website_get_checker_usage", "website_set_briefing"]);
+  assert.deepEqual(specialists.map((agent) => agent.name), front.tools.slice(0, 4));
+  assert.deepEqual(rest.slice(4).map((agent) => agent.name).sort(), manifest.actions.agentTools.map((n) => `website_${n}`).sort());
   assert.deepEqual(specialists.slice(0, 3).map((agent) => agent.llm_config.model_name), [
     "alibaba/qwen3.8-flash", "deepseek/deepseek-v4-flash", "amazon/nova-lite",
   ]);
-  for (const agent of config.tools) {
+  for (const agent of [front, ...specialists]) {
     assert.deepEqual(agent.function.parameters.required, ["request"]);
-    if (agent !== front) {
-      assert.deepEqual(agent.tools, []);
-      assert.ok(!agent.instructions.includes("{cruse_rules}"));
-    }
+    if (agent !== front) assert.ok(!agent.instructions.includes("{cruse_rules}"));
   }
+  for (const checker of specialists.slice(0, 3)) assert.deepEqual(checker.tools, ["website_otari_search", "website_otari_fetch"]);
+  assert.deepEqual(specialists[3].tools, []);
   assert.deepEqual(config.metadata.sample_queries, manifest.networks[0].sample_queries);
   assert.equal(manifest.peer_policy.mode, "closed");
   assert.deepEqual(manifest.allowed_peers, []);
   assert.equal(manifest.llm_router.mock, false);
-  assert.equal(manifest.llm_router.publisher_funded, undefined);
+  assert.equal(manifest.llm_router.publisher_funded, true);
+  assert.equal(manifest.llm_router.base_url, "https://getclaimcheck.tech/byok/v1");
 });
 
 test("exactly six actions are registered locally with the declared effects", async () => {
@@ -366,11 +369,10 @@ test("checker writes receive permission refusals and leave the claim and briefin
   t.mock.property(globalThis, "__nsweb", { trace: ctx.trace });
   t.after(() => App.page.clear());
   await runAgent(ctx, ctx.frontMan, "Check the saved claim.", null, []);
-  const receipts = checker.toolResults(2);
-  assert.deepEqual(receipts.map(({ status }) => status), ["succeeded", "succeeded"]);
-  assert.deepEqual(receipts.map(({ result }) => result), [
-    { ok: false, reason: "Only the front agent may submit a claim." },
-    { ok: false, reason: "Only the front agent may publish a briefing." },
+  const receipts = checker.calls[2].messages.filter(({ role }) => role === "tool").map(({ content }) => content);
+  assert.deepEqual(receipts, [
+    "Error: unknown tool 'website_submit_claim'",
+    "Error: unknown tool 'website_set_briefing'",
   ]);
   assert.deepEqual(App.page.getState(), state);
   assert.deepEqual(document.snapshot(), snapshot);
@@ -535,6 +537,7 @@ test("evidence actions use the gateway wire format and browser source retrieval"
   assert.equal((await fetchSource({ url: "https://user@example.org/" })).ok, false);
   assert.equal(requests.length, 0);
   values.set("nsweb-byok-tab-key", "fixture-credential");
+  values.set("nsweb-byok-explicit", "1"); // Save-and-start opt-in: gateway search
   const searchResult = await search({ query: " Apollo " });
   assert.ok(Number.isFinite(Date.parse(searchResult.retrieved_at)));
   assert.deepEqual({ ...searchResult, retrieved_at: null }, {
@@ -552,13 +555,22 @@ test("evidence actions use the gateway wire format and browser source retrieval"
   assert.equal(requests[1].authorization, "Bearer second-fixture-credential");
   assert.match((await search({ query: "broken" })).reason, /invalid|not valid JSON/);
   assert.equal((await search({ query: "empty" })).note, "No evidence found.");
-  const source = await fetchSource({ url: `${base}/source` });
+  // Private/loopback evidence sources are refused (SSRF guard), even though
+  // the user-configured BYOK router above may be local.
+  assert.equal((await fetchSource({ url: `${base}/source` })).ok, false);
+  const realFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const u = String(url);
+    if (u === "https://example.org/source") return new Response("<title>Source</title><p>Evidence</p><script>hidden</script>", { status: 200 });
+    if (u === "https://example.org/missing") return new Response("nope", { status: 404 });
+    return realFetch(url, options);
+  });
+  const source = await fetchSource({ url: "https://example.org/source" });
   assert.deepEqual({ ...source, retrieved_at: null }, {
-    ok: true, url: `${base}/source`, title: "Source", text: "Evidence", usage: null, retrieved_at: null,
+    ok: true, url: "https://example.org/source", title: "Source", text: "Evidence", usage: null, retrieved_at: null,
   });
   assert.ok(Number.isFinite(Date.parse(source.retrieved_at)));
-  assert.equal(requests.at(-1).authorization, undefined);
-  assert.match((await fetchSource({ url: `${base}/missing` })).reason, /HTTP 404.*cross-origin/);
+  assert.match((await fetchSource({ url: "https://example.org/missing" })).reason, /HTTP 404.*cross-origin/);
   assert.deepEqual(document.snapshot(), before);
 });
 
@@ -622,6 +634,7 @@ async function scriptedCheck(t, fixture, { sample = false, missing = false, allM
     getItem: (name) => ({
       "nsweb-byok-router": "https://api.otari.ai/api/v1",
       "nsweb-byok-tab-key": "fixture-credential",
+      "nsweb-byok-explicit": "1",
     })[name] ?? null,
   });
   t.mock.property(globalThis, "DOMParser", class {
@@ -786,8 +799,13 @@ async function scriptedCheck(t, fixture, { sample = false, missing = false, allM
   assert.deepEqual(App.page.getState().claim, savedClaim);
   assert.equal(document.getElementById("verdict").textContent, briefing.outcome);
   assert.match(document.getElementById("summary").textContent, new RegExp(summaries[briefing.outcome], "i"));
-  assert.deepEqual(document.getElementById("citations").textContent,
-    briefing.citations.join("\n") || "No citations yet.");
+  const citationsText = document.getElementById("citations").textContent;
+  if (briefing.citations.length) {
+    for (const url of briefing.citations) assert.ok(citationsText.includes(url), url);
+    assert.match(citationsText, /Supports|Contradicts|Unclear/);
+  } else {
+    assert.equal(citationsText, "No citations yet.");
+  }
   for (const [model, { prompt, completion }] of Object.entries(briefing.token_accounting)) {
     assert.ok(document.getElementById("tokens").textContent.includes(`${model} · ${prompt} prompt, ${completion} completion, ${prompt + completion} total`));
   }
@@ -806,23 +824,32 @@ async function scriptedCheck(t, fixture, { sample = false, missing = false, allM
 
   const before = document.snapshot();
   const execute = asFrontAction(ctx.trace, "set_briefing");
+  // LLM shape drift is repaired from the verdicts, not refused: extra
+  // fields, a wrong outcome/citations/token accounting, or a blank
+  // claim_text all publish as the same briefing.
   const { claim_text: _, ...missingText } = briefing;
-  for (const malformed of [
-    missingText, { ...briefing, claim_text: " " }, { ...briefing, extra: true },
-    { ...briefing, outcome: "unknown" }, { ...briefing, verdicts: briefing.verdicts.slice(1) },
+  for (const drifted of [
+    // With no saved claim (sample query) a missing claim_text stays refused.
+    ...(sample ? [] : [missingText, { ...briefing, claim_text: " " }]),
+    { ...briefing, extra: true },
+    { ...briefing, outcome: "unknown" },
     { ...briefing, citations: ["https://user@example.org/"] }, { ...briefing, token_accounting: {} },
   ]) {
-    assert.equal(execute({ briefing: JSON.stringify(malformed) }).ok, false);
-    assert.deepEqual(document.snapshot(), before);
+    assert.equal(execute({ briefing: JSON.stringify(drifted) }).ok, true);
     assert.deepEqual(App.page.getState().briefing, briefing);
   }
+  assert.deepEqual(document.snapshot(), before);
+  // A substantively incomplete briefing is still refused, page unchanged.
+  assert.equal(execute({
+    briefing: JSON.stringify({ ...briefing, verdicts: briefing.verdicts.slice(1) }),
+  }).ok, false);
+  assert.deepEqual(document.snapshot(), before);
+  assert.deepEqual(App.page.getState().briefing, briefing);
   if (!sample) {
-    const state = App.page.getState();
+    // A stale claim_id is stamped with the saved claim, not refused.
     const stale = { ...briefing, claim_id: crypto.randomUUID() };
-    assert.deepEqual(execute({ briefing: JSON.stringify(stale) }), {
-      ok: false, reason: "The briefing claim ID does not match the saved claim.",
-    });
-    assert.deepEqual(App.page.getState(), state);
+    assert.deepEqual(execute({ briefing: JSON.stringify(stale) }), { ok: true });
+    assert.deepEqual(App.page.getState().briefing, briefing);
     assert.deepEqual(document.snapshot(), before);
 
     form.dispatch("submit");

@@ -101,6 +101,37 @@
           "value": "default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'"
         }
       ]
+    },
+    {
+      "source": "/",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=()"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors 'self'; base-uri 'self'"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/byok/v1/chat/completions",
+      "destination": "/api/byok/v1/chat/completions"
+    },
+    {
+      "source": "/byok/v1/models",
+      "destination": "/api/byok/v1/models"
     }
   ]
 }

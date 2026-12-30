@@ -30,19 +30,33 @@ export class OtariConnect {
   static EU_NAME = "Otari EU";
 
   /**
-   * Where the visitor signs in. otari.ai's reply names it as `iss`, which finish() checks.
+   * Where the visitor signs in. Otari serves the app sign-in on its API hosts, not on
+   * otari.ai (which answers /api/v1/* with 404 wrong_host); otari.ai's reply names the
+   * API host as `iss`, which finish() checks. See the discovery document at
+   * https://api.otari.ai/.well-known/oauth-authorization-server.
    */
-  static ISSUER = "https://otari.ai";
+  static ISSUER = "https://api.otari.ai";
+
+  /**
+   * The EU region's issuer. A reply from it is accepted too, and its code is swapped
+   * at the EU token endpoint.
+   */
+  static EU_ISSUER = "https://eu.api.otari.ai";
 
   /**
    * The page that starts the sign-in. It sends the visitor on to otari.ai's consent screen.
    */
-  static AUTHORIZE_URL = "https://otari.ai/api/v1/oauth/apps/authorize";
+  static AUTHORIZE_URL = "https://api.otari.ai/api/v1/oauth/apps/authorize";
 
   /**
    * The endpoint that swaps the one-time code for a key.
    */
-  static TOKEN_URL = "https://otari.ai/api/v1/oauth/apps/token";
+  static TOKEN_URL = "https://api.otari.ai/api/v1/oauth/apps/token";
+
+  /**
+   * The EU region's endpoint that swaps the one-time code for a key.
+   */
+  static EU_TOKEN_URL = "https://eu.api.otari.ai/api/v1/oauth/apps/token";
 
   /**
    * otari.ai's OpenAI-compatible API, where a key from its US region is used.
@@ -220,13 +234,13 @@ export class OtariConnect {
     if (state !== pending.state) {
       return OtariConnect.failure("the reply did not match the sign-in this tab started");
     }
-    if (issuer !== OtariConnect.ISSUER) {
+    if (issuer !== OtariConnect.ISSUER && issuer !== OtariConnect.EU_ISSUER) {
       return OtariConnect.failure("the reply did not come from otari.ai");
     }
     if (expired) return OtariConnect.failure("it took more than 30 minutes");
     let key = "";
     try {
-      key = await OtariConnect.exchange(code, pending);
+      key = await OtariConnect.exchange(code, pending, issuer);
     } catch (failure) {
       return OtariConnect.failure(failure.message);
     }
@@ -311,10 +325,11 @@ export class OtariConnect {
    *
    * :param code: The code otari.ai added to the address.
    * :param pending: The sign-in start() kept, with the verifier and the page's path.
+   * :param issuer: The validated `iss` from the reply; its host swaps the code.
    * :return: The new API key.
    * :raises Error: When otari.ai cannot be reached, refuses the code or sends no key.
    */
-  static async exchange(code, pending) {
+  static async exchange(code, pending, issuer = OtariConnect.ISSUER) {
     const body = new URLSearchParams({
       grant_type: "authorization_code",
       client_id: location.origin,
@@ -324,7 +339,10 @@ export class OtariConnect {
     });
     let response = null;
     try {
-      response = await fetch(OtariConnect.TOKEN_URL, {
+      const tokenUrl = issuer === OtariConnect.EU_ISSUER
+        ? OtariConnect.EU_TOKEN_URL
+        : OtariConnect.TOKEN_URL;
+      response = await fetch(tokenUrl, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body,
@@ -378,7 +396,9 @@ export class OtariConnect {
       runner: false,
     };
     const saved = upsertByokProfile(draft, { select: true }).profile;
-    saveTabByokSetup(saved);
+    // Saving a connected key is not an opt-in: a publisher-funded site
+    // keeps its funded default until "Save and start" in AI model settings.
+    saveTabByokSetup(saved, { explicit: false });
     return saved;
   }
 

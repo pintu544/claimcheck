@@ -25,23 +25,80 @@ function compactExcerpt(value, limit) {
 function requestFailure(error, signal) {
   if (signal.aborted) return "request timed out or was cancelled";
   if (error instanceof SyntaxError) return "response was not valid JSON";
+  if (/^HTTP \d+$/.test(error?.message || "")) return error.message;
   return "network request failed";
 }
 
-async function searchEvidence(args, { signal: actionSignal, profileSetup } = {}) {
-  if (!validArgument(args, "query", 500)) return refusal("Enter a search query of 1–500 characters.");
-  let setup = profileSetup?.key ? profileSetup : null;
+// ClaimCheck-funded evidence route (server-side Exa), the default for every
+// check: judges can run a full check with no key at all, and a saved Otari
+// profile (whose balance may be $0) never overrides it. Only an explicit
+// "Save and start" opt-in in AI model settings uses the visitor's provider. The
+// funded endpoint lives on the ClaimCheck origin; local pages call the
+// production endpoint, whose CORS allowlist includes loopback dev origins.
+// Returns null outside a browser (tests, headless) so callers refuse honestly.
+function fundedEvidenceUrl(path) {
+  if (typeof location === "undefined") return null;
+  const local = ["localhost", "127.0.0.1", "::1", "[::1]"].includes(location.hostname);
+  const base = local || location.hostname.endsWith("vercel.app")
+    ? "https://getclaimcheck.tech"
+    : location.origin;
+  return `${base}/api/evidence/${path}`;
+}
+
+async function fundedEvidence(path, body, signal) {
+  const url = fundedEvidenceUrl(path);
+  if (!url) return null;
   try {
-    setup = setup || loadTabByokSetup();
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal,
+      credentials: "omit",
+    });
+    if (!response.ok) return null;
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+function shapeSearchResults(payload, source) {
+  if (!Array.isArray(payload?.results)) return null;
+  const results = payload.results.slice(0, 5)
+    .filter((hit) => parseSourceUrl(hit?.url) && typeof hit.title === "string"
+      && compactExcerpt(hit.title, 500) && typeof hit.snippet === "string"
+      && compactExcerpt(hit.snippet, 1500) && parseSourceUrl(hit.url).href.length <= SOURCE_MAX_LENGTH)
+    .map(({ title, url, snippet }) => ({ title: compactExcerpt(title, 500), url: parseSourceUrl(url).href, snippet: compactExcerpt(snippet, 1500) }));
+  if (payload.results.length && !results.length) return refusal("Search returned no usable source excerpts.");
+  return {
+    ok: true, results, usage: null, source, retrieved_at: new Date().toISOString(),
+    ...(results.length ? {} : { note: "No evidence found." }),
+  };
+}
+
+async function searchEvidence(args, { signal: actionSignal } = {}) {
+  if (!validArgument(args, "query", 500)) return refusal("Enter a search query of 1–500 characters.");
+  let setup;
+  try {
+    setup = loadTabByokSetup();
   } catch {
     return refusal("AI model settings are unavailable in this browser context. Open ClaimCheck directly to search.");
   }
   const key = setup.key?.trim();
-  if (!key || key === "demo") {
-    return refusal("No AI provider key is configured. Open AI model settings and add your key — it stays in this browser.");
+  // Funded search is the default: no key, a merely saved/connected profile
+  // (not an explicit opt-in), or an inference-only provider with no search
+  // endpoint (Nebius Token Factory, or a key with no router).
+  const inferenceOnly = key && !key.startsWith(OtariConnect.KEY_PREFIX)
+    && (!setup.router || /tokenfactory\.nebius\.com/.test(setup.router));
+  if (!setup.explicit || !key || key === "demo" || inferenceOnly) {
+    const payload = await fundedEvidence("search", { query: args.query.trim() }, requestSignal(actionSignal));
+    const shaped = payload && shapeSearchResults(payload, "exa (ClaimCheck-funded)");
+    if (shaped) return shaped;
+    return refusal("No AI provider key is configured, and ClaimCheck's funded evidence search is unavailable right now. Open AI model settings and add your key — it stays in this browser.");
   }
   const configuredRouter = setup.router || OtariConnect.routerFor(key);
-  const router = parseSourceUrl(configuredRouter);
+  const router = parseSourceUrl(configuredRouter, { allowPrivate: true }); // user-configured BYOK router may be local; evidence sources may not
   if (!router || router.search || router.hash) return refusal("The configured AI provider URL is invalid.");
   if (!key.startsWith(OtariConnect.KEY_PREFIX) && !setup.router) {
     return refusal("Set a router in AI model settings before searching with this key.");
@@ -61,23 +118,20 @@ async function searchEvidence(args, { signal: actionSignal, profileSetup } = {})
       credentials: "omit",
       redirect: "error",
     });
-    if (!response.ok) return refusal(`Search failed (HTTP ${response.status}).`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     payload = await response.json();
   } catch (error) {
+    // An opted-in provider can still refuse (e.g. HTTP 402, $0 balance):
+    // fall back to the funded search instead of failing the check.
+    const funded = await fundedEvidence("search", { query: args.query.trim() }, requestSignal(actionSignal));
+    const shapedFunded = funded && shapeSearchResults(funded, "exa (ClaimCheck-funded)");
+    if (shapedFunded) return shapedFunded;
     return refusal(`Search failed: ${requestFailure(error, signal)}.`);
   }
-  if (!Array.isArray(payload?.results)) return refusal("Search returned an invalid results list.");
-  const results = payload.results.slice(0, 5)
-    .filter((hit) => parseSourceUrl(hit?.url) && typeof hit.title === "string"
-      && compactExcerpt(hit.title, 500) && typeof hit.snippet === "string"
-      && compactExcerpt(hit.snippet, 1500) && parseSourceUrl(hit.url).href.length <= SOURCE_MAX_LENGTH)
-    .map(({ title, url, snippet }) => ({ title: compactExcerpt(title, 500), url: parseSourceUrl(url).href, snippet: compactExcerpt(snippet, 1500) }));
-  if (payload.results.length && !results.length) return refusal("Search returned no usable source excerpts.");
-  return {
-    ok: true, results, usage: null, source: [OtariConnect.ROUTER, OtariConnect.EU_ROUTER].includes(router.href.replace(/\/$/, ""))
-      ? "otari" : router.host, retrieved_at: new Date().toISOString(),
-    ...(results.length ? {} : { note: "No evidence found." }),
-  };
+  const shaped = shapeSearchResults(payload,
+    [OtariConnect.ROUTER, OtariConnect.EU_ROUTER].includes(router.href.replace(/\/$/, ""))
+      ? "otari" : router.host);
+  return shaped || refusal("Search returned an invalid results list.");
 }
 
 function requestSignal(actionSignal) {
@@ -85,15 +139,17 @@ function requestSignal(actionSignal) {
   return actionSignal ? AbortSignal.any([timeout, actionSignal]) : timeout;
 }
 
-async function fetchEvidence(args, { signal: actionSignal, profileSetup } = {}) {
+async function fetchEvidence(args, { signal: actionSignal } = {}) {
   const url = validArgument(args, "url", SOURCE_MAX_LENGTH) && parseSourceUrl(args.url);
   if (!url) return refusal("Use an absolute HTTP or HTTPS source URL without credentials.");
   if (typeof DOMParser !== "function") throw new Error("Source retrieval requires DOMParser.");
   const fail = (reason) => refusal(`Could not read ${url.host}: ${reason}. The page may not allow cross-origin reads.`);
   const signal = requestSignal(actionSignal);
-  let setup = profileSetup?.key ? profileSetup : null;
-  try { setup = setup || loadTabByokSetup(); } catch {}
-  if (setup?.key?.startsWith(OtariConnect.KEY_PREFIX)) {
+  let setup = null;
+  try { setup = loadTabByokSetup(); } catch {}
+  // Funded retrieval is the default; only an explicit opt-in tries the
+  // visitor's Otari fetch first (funded stays the fallback either way).
+  if (setup?.explicit && setup?.key?.startsWith(OtariConnect.KEY_PREFIX)) {
     const router = (setup.router || OtariConnect.routerFor(setup.key)).replace(/\/$/, "");
     try {
       const r = await fetch(router + "/fetch", { method: "POST", headers: { Authorization: `Bearer ${setup.key}`, "Content-Type": "application/json" }, body: JSON.stringify({ url: url.href }), signal, credentials: "omit", redirect: "error" });
@@ -104,14 +160,38 @@ async function fetchEvidence(args, { signal: actionSignal, profileSetup } = {}) 
       }
     } catch {}
   }
+  // Funded retrieval (Exa contents): the default source read, and the
+  // fallback when an opted-in provider or a direct browser read fails.
+  const fundedFetch = async () => {
+    const payload = await fundedEvidence("fetch", { url: url.href }, requestSignal(actionSignal));
+    const text = String(payload?.text || "").replace(/\s+/g, " ").trim().slice(0, 8000);
+    if (!text || !parseSourceUrl(payload?.url || url.href)) return null;
+    return {
+      ok: true, url: parseSourceUrl(payload.url || url.href).href,
+      title: String(payload.title || "").slice(0, 500), text,
+      retrieved_at: new Date().toISOString(), usage: null, source: "exa (ClaimCheck-funded)",
+    };
+  };
+  if (!setup?.explicit) {
+    const funded = await fundedFetch();
+    if (funded) return funded;
+  }
   let response;
   let html;
   try {
     response = await fetch(url, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
-    if (!response.ok) return fail(`HTTP ${response.status}`);
-    html = await response.text();
+    if (!response.ok) return (await fundedFetch()) || fail(`HTTP ${response.status}`);
+    // Bounded read: never buffer an unbounded body before truncating.
+    const reader = response.body?.getReader();
+    if (reader) {
+      const chunks = []; let total = 0; const cap = 512 * 1024;
+      for (;;) { const { done, value } = await reader.read(); if (done) break;
+        total += value.byteLength; if (total > cap) { await reader.cancel(); return fail("source page too large"); }
+        chunks.push(value); }
+      html = new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
+    } else html = await response.text();
   } catch (error) {
-    return fail(requestFailure(error, signal));
+    return (await fundedFetch()) || fail(requestFailure(error, signal));
   }
   const finalUrl = parseSourceUrl(response.url || url.href);
   if (!finalUrl) return fail("the final URL was invalid");
@@ -128,7 +208,7 @@ async function fetchEvidence(args, { signal: actionSignal, profileSetup } = {}) 
 export function registerEvidenceActions(actions, sharing = {}) {
   actions.register({
     name: "otari_search",
-    description: "Search the web via the configured Otari gateway for retrieved source excerpts.",
+    description: "Search the web for retrieved source excerpts: ClaimCheck's funded search by default; the visitor's Otari gateway only after an explicit opt-in in AI model settings.",
     effect: "read",
     ...sharing,
     inputSchema: inputSchema({ query: text(500, "Evidence search query.") }, ["query"]),

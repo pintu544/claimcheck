@@ -47,9 +47,12 @@ function checkerUsage() {
       return refusal(`Measured usage is unavailable for checker ${checker}.`);
     }
     const calls = turn.filter((span) => span.kind === "model_call" && span.parent === agents[0].id);
-    const model = calls[0]?.model;
+    // Attribute the model that actually answered (respModel), not the
+    // declared name: the funded route maps declared names to Nebius models.
+    const modelOf = (call) => call.respModel || call.model;
+    const model = calls[0] && modelOf(calls[0]);
     const tokens = { prompt: 0, completion: 0, total: 0 };
-    if (!model || calls.some((call) => call.status !== "ok" || call.model !== model)) {
+    if (!model || calls.some((call) => call.status !== "ok" || modelOf(call) !== model)) {
       return refusal(`Measured usage is unavailable for checker ${checker}.`);
     }
     for (const { usage } of calls) {
@@ -132,10 +135,9 @@ export function registerActions(actions) {
         if (!(error instanceof SyntaxError)) throw error;
         return refusal("Provide a valid JSON briefing.");
       }
-      const { claim } = App.page.getState();
-      if (claim && briefing?.claim_id !== claim.claim_id) {
-        return refusal("The briefing claim ID does not match the saved claim.");
-      }
+      // App.page.setBriefing normalizes derived fields (outcome, citations,
+      // token totals) and stamps the saved claim's id/text, so LLM shape
+      // drift cannot block publishing a substantively complete briefing.
       return App.page.setBriefing(briefing);
     },
   });

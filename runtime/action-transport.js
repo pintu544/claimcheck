@@ -1,8 +1,7 @@
 // Changed by agentic-web. See README.md in this folder for what changed.
-import { ActionRegistry, cloneData, validateData } from "./actions.js";
+import { ActionRegistry, cloneData, pickSlyData, plain, validateData } from "./actions.js";
 import { registerFormActions, watchHostForms } from "./form-actions.js";
 import { loadDiscoveredActions } from "./discovered-actions.js";
-import { loadTabByokSetup } from "./byok.js";
 
 const protocol = "nsdeploy-actions-v1";
 export function sameOriginAsset(base, path) {
@@ -162,7 +161,7 @@ async function discoverRemoteActions(registry, scope, url, brand) {
     const catalog = await client.request("catalog");
     if (!Array.isArray(catalog) || catalog.length > 100) throw new Error("Invalid remote action catalog.");
     if (!catalog.length) registry.discoveryIssues.push({ ...scope, page: "Remote action bridge", reason: "No actions exposed to this caller. Check the remote site's action sources and callerOrigins; host-page forms are local only." });
-    for (const definition of catalog) registered.push(registry.register(scope, definition, async (args, { requestId, signal }) => {
+    for (const definition of catalog) registered.push(registry.register(scope, definition, async (args, { requestId, signal, slyData }) => {
       // Mutations are approved on the owning origin in a top-level window. The
       // receiving bridge enforces this independently of the caller's catalog.
       const executor = new ActionBridgeClient(url, brand);
@@ -172,13 +171,8 @@ async function discoverRemoteActions(registry, scope, url, brand) {
         if (signal?.aborted) throw new Error("Action was cancelled.");
         await executor.connect(definition.effect !== "read" || definition.availability === "top-level", signal);
         if (signal?.aborted) throw new Error("Action was cancelled.");
-        // Consent to contact this peer was granted before its actions were
-        // registered; hand the caller's BYOK setup to the bridge frame over
-        // the MessageChannel (in-memory only) so evidence search works even
-        // when storage partitioning hides the frame's first-party profile.
-        let profileSetup = null;
-        try { const setup = loadTabByokSetup(); if (setup.key && setup.key !== "demo") profileSetup = setup; } catch {}
-        return await executor.request("execute", { name: definition.name, args, requestId, profileSetup });
+        // slyData holds only the keys the action reads, picked by the registry.
+        return await executor.request("execute", { name: definition.name, args, requestId, slyData: slyData || {} });
       } finally { signal?.removeEventListener("abort", abort); executor.dispose(); }
     }));
   } catch (error) {
@@ -213,7 +207,7 @@ export async function serveActionBridge() {
       try {
         const request = cloneData(data);
         if (request.type === "catalog") {
-          const value = allowed.map(({ name, description, inputSchema, outputSchema, effect, availability }) => ({ name, description, inputSchema, outputSchema, effect, availability }));
+          const value = allowed.map(({ name, description, inputSchema, outputSchema, effect, availability, slyData }) => ({ name, description, inputSchema, outputSchema, effect, availability, slyData }));
           port.postMessage({ id, ok: true, value }); return;
         }
         if (request.type !== "execute" || busy) throw new Error("Invalid or concurrent action request.");
@@ -229,11 +223,17 @@ export async function serveActionBridge() {
           // An action that shows its own confirmation in this window skips the generic dialog.
           if (entry.effect !== "read" && !entry.confirmsInWindow && !await reviewActions([{ action: entry.name, description: entry.description, origin: location.origin, effect: entry.effect, arguments: request.args }], `Request from ${caller}`)) throw new Error("User declined; action not started.");
           seen.add(request.requestId);
-          const ps = request.profileSetup;
-          const profileSetup = ps && typeof ps === "object" && typeof ps.key === "string" && ps.key.length <= 512
-            && typeof ps.router === "string" && ps.router.length <= 512 ? { key: ps.key, router: ps.router, model: "" } : null;
-          const value = cloneData(await entry.execute(request.args, { requestId: request.requestId, callerOrigin: caller, profileSetup }));
-          if (entry.outputSchema) validateData(entry.outputSchema, value, "result");
+          // This site's own definition says which sly_data keys the action reads and
+          // writes, whatever the caller sent or the action returns.
+          const slyData = pickSlyData(request.slyData, entry.slyData.reads);
+          const value = cloneData(await entry.execute(request.args, { requestId: request.requestId, callerOrigin: caller, slyData }));
+          if (plain(value) && Object.hasOwn(value, "sly_data")) value.sly_data = pickSlyData(value.sly_data, entry.slyData.writes);
+          if (entry.outputSchema) {
+            // The schema describes the result the model reads, without the private part.
+            const result = plain(value) ? { ...value } : value;
+            if (plain(result)) delete result.sly_data;
+            validateData(entry.outputSchema, result, "result");
+          }
           port.postMessage({ id, ok: true, value });
         } finally { busy = false; }
       } catch (error) { port.postMessage({ id, ok: false, error: String(error.message || error) }); }

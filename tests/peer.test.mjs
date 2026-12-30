@@ -62,7 +62,7 @@ class WindowStub {
 
 // Simulate frame loading and browser-authenticated origin metadata. Catalog and execute
 // still run through the real transport over real MessagePorts in both directions.
-function bridgeFrames(t, origin, record, { savedBridgeProfile }) {
+function bridgeFrames(t, origin, record, { savedBridgeProfile, bridgeMessages = [] }) {
   const frameContext = new AsyncLocalStorage();
   const callerWindow = new WindowStub();
   const pageLocation = new URL(origin);
@@ -114,7 +114,7 @@ function bridgeFrames(t, origin, record, { savedBridgeProfile }) {
       const [port] = ports;
       const scopedPort = {
         set onmessage(handler) {
-          port.onmessage = (event) => frameContext.run(store, () => handler(event));
+          port.onmessage = (event) => { bridgeMessages.push(event.data); frameContext.run(store, () => handler(event)); };
         },
         postMessage: port.postMessage.bind(port),
         start: port.start.bind(port),
@@ -241,7 +241,8 @@ function setup(t, origin, { rogue = false, savedBridgeProfile = true } = {}) {
   const record = (url, options = {}) => requests.push({
     url: url.href, origin: url.origin, headers: Object.fromEntries(new Headers(options.headers)), body: options.body,
   });
-  bridgeFrames(t, origin, record, { savedBridgeProfile });
+  const bridgeMessages = [];
+  bridgeFrames(t, origin, record, { savedBridgeProfile, bridgeMessages });
   t.mock.property(globalThis, "DOMParser", class {
     parseFromString(text) {
       return { title: "Apollo 11", body: { textContent: text }, querySelectorAll: () => [] };
@@ -254,6 +255,19 @@ function setup(t, origin, { rogue = false, savedBridgeProfile = true } = {}) {
     if (url.href === `${router}/chat/completions`) {
       const body = JSON.parse(options.body);
       return reply(body, scriptedModel(body, script));
+    }
+    if (url.href === `${claimcheck}/api/evidence/search`) {
+      // Funded evidence is the default: no credential, scripted excerpts.
+      assert.equal(options.headers.Authorization, undefined);
+      const { query } = JSON.parse(options.body);
+      return Response.json({ results: [{
+        url: query.startsWith("a") ? source : secondSource, title: "Apollo 11", snippet: claim,
+      }] });
+    }
+    if (url.href === `${claimcheck}/api/evidence/fetch`) {
+      assert.equal(options.headers.Authorization, undefined);
+      const { url: sourceUrl } = JSON.parse(options.body);
+      return Response.json({ url: sourceUrl, title: "Apollo 11", text: claim });
     }
     if (url.href === `${router}/search`) {
       assert.equal(options.headers.Authorization, `Bearer ${bridgeCredential}`);
@@ -281,7 +295,7 @@ function setup(t, origin, { rogue = false, savedBridgeProfile = true } = {}) {
     return new Response(null, { status: 404 });
   });
   const engine = new Engine({ originUrl: origin, byokKey: credential, routerOverride: router });
-  return { engine, requests, ...script };
+  return { engine, requests, bridgeMessages, ...script };
 }
 
 function pendingConsent(engine) {
@@ -445,12 +459,21 @@ test("dispatch surfaces composition cycle, call budget and outbound allowlist er
   t.diagnostic(`${cycle} ${budget} ${denial.content}`);
 });
 
-test("caller profile handoff enables search when bridge storage is partitioned", async (t) => {
-  const { engine, requests } = setup(t, demo, { savedBridgeProfile: false });
+test("no credential crosses to peer bridge when bridge storage is partitioned", async (t) => {
+  const { engine, requests, bridgeMessages } = setup(t, demo, { savedBridgeProfile: false });
   engine.onConsent = async () => "allow";
   const { text } = await engine.runTurn(verificationMessage(claim));
+  // Funded evidence runs the check with no bridge profile at all.
   assert.match(text, /^\{/, text);
-  assert.ok(requests.filter(({ url }) => url.endsWith("/search")).length > 0);
+  assert.equal(JSON.parse(text).outcome, fixture.expected_outcome);
+  const funded = requests.filter(({ url }) => url.endsWith("/api/evidence/search"));
+  assert.equal(funded.length, 6); // two searches per checker
+  for (const r of funded) assert.ok(!JSON.stringify(r).includes(credential));
+  assert.ok(bridgeMessages.length > 0);
+  for (const message of bridgeMessages) {
+    assert.ok(!JSON.stringify(message).includes(credential), JSON.stringify(message));
+    assert.ok(!JSON.stringify(message).includes("profileSetup"));
+  }
 });
 
 test("a peer request without an ID gets an unavailable marker in its briefing", async (t) => {
