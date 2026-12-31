@@ -1,4 +1,4 @@
-# ClaimCheck — submission pack (ready to file on Pintu go, ~7 Jan; deadline 11 Jan 2027 21:30 IST)
+# ClaimCheck — submission pack (file ~7 Jan on Pintu go; deadline 11 Jan 2027 21:30 IST; NOT fileable until video done)
 
 Devpost account email: 8709793486jio@gmail.com only. Nothing filed yet.
 
@@ -42,6 +42,8 @@ Agentic Web (HOCON network, agent manifest, action bridge), Nebius Token Factory
 - Live: https://getclaimcheck.tech
 - Demo peer: https://claimcheck-demo-peer.vercel.app
 - Repo: https://github.com/pintu544/claimcheck
+- Impact artefact: IMPACT-ARTEFACT.md in repo (checker template, API/embed, 8-claim live-evidence gallery 31 Dec, honest caveats)
+- Recording script: RECORDING-SCRIPT.md in repo
 
 ## Screenshots (upload in this order)
 1. screenshots/final-2026-12-31/thumbnail-1200x630.png (thumbnail)
@@ -60,7 +62,21 @@ Agentic Web (HOCON network, agent manifest, action bridge), Nebius Token Factory
 Fallback if live run is slow: cut to the pre-recorded briefing screenshot and narrate the same lines; never fake a result.
 
 ## Filing checklist (Pintu go required)
-- [ ] Video recorded, uploaded, link tested
+- [ ] Video recorded own voice, PUBLIC YouTube, link tested logged-out
+- [ ] Confirm Otari tick: if ticked, add account email + problem/improvement feedback (seat-flagged requirement, verify on form)
+- [ ] Result-first screenshots: completed Challenger briefing + consent card (current slots 1-3 are idle state — seat-flagged)
+- [ ] Re-verify live 200s/403/tests on filing day; confirm Nebius/Exa balances + caps headroom for judging (search cap 40/hr/IP, ~6 searches/full check)
 - [ ] Devpost signed in as 8709793486jio@gmail.com
 - [ ] Title/tagline/writeup pasted from above; screenshots uploaded in order
 - [ ] Live + repo links tested after filing; confirmation screenshot saved
+
+## All-seat review 1 Jan 2027 (prep only, nothing filed)
+Scores /110: Muse 89, Codex 88, Kiro 88, Cursor 84, Grok 83, Devin 89;
+Antigravity unavailable (quota resets ~3 Jan, not retried). Consensus gaps:
+video is biggest lever (+8), result screenshots, full 3-model gallery
+briefings, peer-consent earlier in pitch, disclose shared Exa + allowlist +
+hourly caps + HOCON-to-Nebius model map. Safe copy fixes applied 1 Jan;
+funded 8-claim runs, screenshots, video and filing remain Pintu-gated.
+Consent caveat for writeup: card previews first 140 chars; full claim text
+is forwarded on Allow (README). Declared HOCON model IDs map to the three
+Nebius models listed above.
