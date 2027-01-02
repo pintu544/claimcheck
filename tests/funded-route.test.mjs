@@ -41,6 +41,38 @@ test("funded route accepts only allowlisted origins", () => {
   assert.equal(originAllowed({ headers: {} }), false);
 });
 
+test("funded evidence search times out upstream and tolerates string highlights", async () => {
+  const { default: handler } = await import("../api/evidence/search.js");
+  const previousKey = process.env.EXA_API_KEY;
+  const previousFetch = globalThis.fetch;
+  process.env.EXA_API_KEY = "test-key";
+  let upstreamInit;
+  globalThis.fetch = async (url, init) => {
+    upstreamInit = init;
+    return {
+      ok: true, status: 200,
+      json: async () => ({ results: [{ title: "NASA", url: "https://science.nasa.gov/mars/moons/", highlights: "Mars has two moons." }] }),
+    };
+  };
+  try {
+    const req = {
+      method: "POST",
+      headers: { origin: "https://getclaimcheck.tech", "x-forwarded-for": "203.0.113.9" },
+      async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ query: "Mars moons" })); },
+    };
+    let status; let body = "";
+    const res = { writeHead: (s) => { status = s; }, end: (chunk = "") => { body += chunk; } };
+    await handler(req, res);
+    assert.equal(status, 200);
+    assert.ok(upstreamInit.signal instanceof AbortSignal);
+    assert.equal(JSON.parse(body).results[0].snippet, "Mars has two moons.");
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousKey === undefined) delete process.env.EXA_API_KEY;
+    else process.env.EXA_API_KEY = previousKey;
+  }
+});
+
 test("manifests declare the publisher-funded router with BYOK upgrade route", async () => {
   for (const path of ["../agent-manifest.json", "../demo-peer/agent-manifest.json"]) {
     const manifest = JSON.parse(await readFile(new URL(path, import.meta.url), "utf8"));

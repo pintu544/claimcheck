@@ -47,14 +47,19 @@ globalThis.DOMParser = class { parseFromString() { return { title: "", body: { t
 
 const calls = [];
 let otariStatus = 402;
+let fundedSearchStatus = 200;
 globalThis.fetch = async (url, init = {}) => {
   const href = String(url?.href || url);
   calls.push({ href, body: init.body || "" });
   const json = (payload, status = 200) => ({
     ok: status >= 200 && status < 300, status,
     json: async () => payload,
+    text: async () => (typeof payload === "string" ? payload : JSON.stringify(payload)),
   });
   if (href === "https://getclaimcheck.tech/api/evidence/search") {
+    if (fundedSearchStatus !== 200) {
+      return json("ClaimCheck's funded allowance for this hour is used up. Wait a little, or connect your own key in AI model settings.", fundedSearchStatus);
+    }
     return json({ results: [{ title: "NASA", url: "https://science.nasa.gov/mars/moons/", snippet: "Mars has two moons, Phobos and Deimos." }] });
   }
   if (href === "https://getclaimcheck.tech/api/evidence/fetch") {
@@ -101,6 +106,19 @@ test("opted-in Otari search that refuses (402) falls back to funded search", asy
   assert.equal(result.ok, true);
   assert.equal(result.source, "exa (ClaimCheck-funded)");
   assert.deepEqual(calls.map((c) => c.href), [`${OTARI}/search`, "https://getclaimcheck.tech/api/evidence/search"]);
+});
+
+test("funded search hourly-cap refusal is surfaced, not masked as add-a-key", async () => {
+  seedTab({ explicit: false });
+  fundedSearchStatus = 429;
+  try {
+    const result = await actions.otari_search.execute({ query: "Mars moons" }, {});
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /funded allowance for this hour is used up/);
+    assert.doesNotMatch(result.reason, /No AI provider key is configured/);
+  } finally {
+    fundedSearchStatus = 200;
+  }
 });
 
 test("source fetch defaults to funded retrieval", async () => {

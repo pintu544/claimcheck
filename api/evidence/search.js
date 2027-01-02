@@ -17,6 +17,7 @@ export default async function handler(req, res) {
       method: "POST",
       headers: { "x-api-key": key, "Content-Type": "application/json" },
       body: JSON.stringify({ query, numResults: 5, contents: { highlights: true } }),
+      signal: AbortSignal.timeout(25_000),
     });
   } catch {
     return sendText(req, res, 502, "Funded evidence search could not be reached.");
@@ -28,7 +29,7 @@ export default async function handler(req, res) {
     .map((hit) => ({
       title: String(hit?.title || "").slice(0, 500),
       url: String(hit?.url || ""),
-      snippet: String((hit?.highlights || []).join(" ") || hit?.text || "").slice(0, 800),
+      snippet: String((Array.isArray(hit?.highlights) ? hit.highlights.join(" ") : hit?.highlights) || hit?.text || "").slice(0, 800),
     }))
     .filter((hit) => hit.title && hit.url && hit.snippet);
   return sendJson(req, res, 200, { results, source: "exa" });

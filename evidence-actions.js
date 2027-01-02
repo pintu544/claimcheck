@@ -56,7 +56,13 @@ async function fundedEvidence(path, body, signal) {
       signal,
       credentials: "omit",
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      // Surface the funded route's own visitor-readable refusal (hourly
+      // cap, busy, unavailable) instead of a generic "add your key".
+      const text = (await response.text().catch(() => "")).trim().slice(0, 300);
+      return { fundedError: text && !text.startsWith("<") ? text
+        : `ClaimCheck's funded evidence route failed (HTTP ${response.status}).` };
+    }
     return await response.json();
   } catch {
     return null;
@@ -95,6 +101,7 @@ async function searchEvidence(args, { signal: actionSignal } = {}) {
     const payload = await fundedEvidence("search", { query: args.query.trim() }, requestSignal(actionSignal));
     const shaped = payload && shapeSearchResults(payload, "exa (ClaimCheck-funded)");
     if (shaped) return shaped;
+    if (payload?.fundedError) return refusal(payload.fundedError);
     return refusal("No AI provider key is configured, and ClaimCheck's funded evidence search is unavailable right now. Open AI model settings and add your key — it stays in this browser.");
   }
   const configuredRouter = setup.router || OtariConnect.routerFor(key);
@@ -126,6 +133,7 @@ async function searchEvidence(args, { signal: actionSignal } = {}) {
     const funded = await fundedEvidence("search", { query: args.query.trim() }, requestSignal(actionSignal));
     const shapedFunded = funded && shapeSearchResults(funded, "exa (ClaimCheck-funded)");
     if (shapedFunded) return shapedFunded;
+    if (funded?.fundedError) return refusal(funded.fundedError);
     return refusal(`Search failed: ${requestFailure(error, signal)}.`);
   }
   const shaped = shapeSearchResults(payload,

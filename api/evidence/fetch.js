@@ -22,6 +22,7 @@ export default async function handler(req, res) {
       method: "POST",
       headers: { "x-api-key": key, "Content-Type": "application/json" },
       body: JSON.stringify({ urls: [url.href], text: { maxCharacters: 8000 } }),
+      signal: AbortSignal.timeout(25_000),
     });
   } catch {
     return sendText(req, res, 502, "Funded source retrieval could not be reached.");
