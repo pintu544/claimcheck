@@ -116,7 +116,7 @@ test("LLM shape drift is normalized instead of blocking publish", async () => {
     verdicts: [
       { checker: "Checker A", model: "model-a", verdict: "Supported.", note: "x",
         tokens: { prompt: "1,000", completion: 5, total: 9999 },
-        evidence: [{ url: "https://science.nasa.gov/mars/moons/", text: "Mars has two moons.", retrieved_at: "2026-12-27" }] },
+        evidence: [{ url: "https://science.nasa.gov/mars/moons/", text: "Mars Mars has two moons.", retrieved_at: "2026-12-27" }] },
       { checker: "b", model: "model-b", verdict: "supported",
         tokens: { prompt: 10, completion: 5 },
         evidence: [{ source_url: "https://www.esa.int/mars", quote: "2 moons", retrieved_at: "2026-12-27T00:00:00.000Z" }] },
@@ -133,6 +133,7 @@ test("LLM shape drift is normalized instead of blocking publish", async () => {
   assert.deepEqual(normalized.citations, ["https://science.nasa.gov/mars/moons/", "https://www.esa.int/mars"]);
   assert.deepEqual(normalized.token_accounting["model-a"], { prompt: 1000, completion: 5 });
   assert.equal(normalized.verdicts[0].tokens.total, 1005);
+  assert.equal(normalized.verdicts[0].evidence[0].quote, "Mars has two moons.");
   assert.equal("extra_field" in normalized, false);
   // Publishing stamps the saved claim identity over the drifted copy.
   App.page.submitClaim({ claim: "Mars has two moons." });

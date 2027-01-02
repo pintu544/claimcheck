@@ -104,7 +104,10 @@ export function normalizeBriefing(value, savedClaim = null) {
       .filter(record)
       .map((item) => {
         const url = parseSourceUrl(item.source_url || item.url || item.source || "");
-        const quote = String(item.quote || item.text || item.excerpt || "").trim();
+        // Evidence snippets can start with the page title glued to the
+        // passage ("Mars Mars has two moons…"); drop the duplicated word.
+        const quote = String(item.quote || item.text || item.excerpt || "").trim()
+          .replace(/^(\p{L}[\p{L}\p{N}'-]*)(?:\s*[:\-–—])?\s+\1(?=[\s.,;:!?]|$)/iu, "$1");
         if (!url || !quote) return null;
         return {
           source_url: url.href,
